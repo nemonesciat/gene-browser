@@ -30,6 +30,7 @@
     type: allele_count
     rsid: rs1805007
     allele: T
+    expect: {gene: MC1R, aa: C}  # verified with scripts/verify_traits.py
     outcomes:
       0: {label: R151C not present, flag: info}
       1: {label: One R151C copy (more freckling / sun sensitivity likely), flag: info}

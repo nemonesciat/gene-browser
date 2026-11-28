@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS sources (
 CREATE TABLE IF NOT EXISTS clinvar (
     rsid TEXT, chrom TEXT, pos INTEGER, ref TEXT, alt TEXT,
     gene TEXT, name TEXT, significance TEXT, review_status TEXT, stars INTEGER,
-    phenotypes TEXT, variation_id INTEGER
+    phenotypes TEXT, variation_id INTEGER, af REAL, af_source TEXT
 );
 CREATE INDEX IF NOT EXISTS clinvar_rsid ON clinvar(rsid);
 CREATE TABLE IF NOT EXISTS gwas (
@@ -63,6 +63,11 @@ def connect(path: Path | None = None) -> sqlite3.Connection:
     con = sqlite3.connect(path or db_path())
     con.row_factory = sqlite3.Row
     con.executescript(SCHEMA)
+    # Migrate databases created before ClinVar frequencies existed.
+    cols = {r[1] for r in con.execute("PRAGMA table_info(clinvar)")}
+    for col, typ in (("af", "REAL"), ("af_source", "TEXT")):
+        if col not in cols:
+            con.execute(f"ALTER TABLE clinvar ADD COLUMN {col} {typ}")
     return con
 
 

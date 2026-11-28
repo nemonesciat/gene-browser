@@ -50,6 +50,14 @@ and gene-centric resources use the gene's coding strand, which for genes on the 
 **complement**. For example, the MTHFR C677T "T" allele appears as **A** in raw files. Always check
 the forward-strand alleles in dbSNP before writing a rule, and add a test.
 
+For coding variants, add an `expect: {gene: GENE, aa: X}` line to the rule (the amino acid the
+counted allele encodes), then run:
+
+```bash
+python scripts/verify_traits.py         # checks every curated allele against Ensembl VEP
+python scripts/build_proxies.py rsNEW   # adds proxy SNPs for a new marker
+```
+
 ## Development
 
 ```bash

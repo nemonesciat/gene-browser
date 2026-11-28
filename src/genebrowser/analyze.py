@@ -7,7 +7,7 @@ import sqlite3
 from collections import defaultdict
 from dataclasses import dataclass, field
 
-from . import __version__, store
+from . import __version__, qc, store
 from .curated import TraitResult, evaluate_all, load_traits
 from .evidence import CATEGORY_ORDER
 from .genome import Genome
@@ -25,6 +25,8 @@ class ClinVarHit:
     genotype: str
     copies: int
     variation_id: int
+    alt: str = ""
+    qc: dict | None = None  # false-positive assessment, see qc.py
 
 
 @dataclass
@@ -74,7 +76,12 @@ class Analysis:
 
 # ---- ClinVar -------------------------------------------------------------------
 
-def match_clinvar(genome: Genome, con: sqlite3.Connection, min_stars: int = 1) -> list[ClinVarHit]:
+def _hemizygous(chrom: str, male: bool) -> bool:
+    return chrom == "MT" or (male and chrom in ("X", "Y"))
+
+
+def match_clinvar(genome: Genome, con: sqlite3.Connection, min_stars: int = 1,
+                  platform: str = "array", male: bool = False) -> list[ClinVarHit]:
     hits: dict[tuple[str, str], ClinVarHit] = {}
     q = ("SELECT c.* FROM clinvar c JOIN temp.user_rsids u ON u.rsid = c.rsid "
          "WHERE c.stars >= ?")
@@ -93,10 +100,15 @@ def match_clinvar(genome: Genome, con: sqlite3.Connection, min_stars: int = 1) -
             significance=row["significance"], stars=row["stars"],
             review_status=row["review_status"], phenotypes=phen,
             genotype=call.alleles, copies=copies, variation_id=row["variation_id"],
+            alt=row["alt"],
+            qc=qc.assess(copies, row["af"], row["af_source"],
+                         hemizygous=_hemizygous(call.chrom, male), platform=platform).to_dict(),
         )
     order = {"pathogenic": 0, "likely pathogenic": 1}
+    qc_rank = {qc.OK: 0, qc.POSSIBLE: 1, qc.PROBABLE: 2}
     return sorted(hits.values(),
-                  key=lambda h: (order.get(h.significance.lower().split("/")[0], 2), -h.stars, h.gene))
+                  key=lambda h: (qc_rank[h.qc["level"]],
+                                 order.get(h.significance.lower().split("/")[0], 2), -h.stars, h.gene))
 
 
 # ---- GWAS Catalog ----------------------------------------------------------------
@@ -159,22 +171,44 @@ def score_pgs(genome: Genome, con: sqlite3.Connection) -> list[PgsResult]:
 
 # ---- Orchestration -------------------------------------------------------------------
 
+def _trait_qc(traits: list[TraitResult], genome: Genome, con: sqlite3.Connection,
+               platform: str, male: bool) -> None:
+    for r in traits:
+        rule = r.trait.rule
+        if r.status != "called" or rule.get("type") != "allele_count":
+            continue
+        rs, allele = rule["rsid"], rule["allele"].upper()
+        geno = r.proxies.get(rs, {}).get("inferred") or r.genotypes.get(rs, "")
+        copies = geno.count(allele)
+        if not copies:
+            continue
+        row = con.execute("SELECT af, af_source, chrom FROM clinvar WHERE rsid=? AND alt=? "
+                          "AND af IS NOT NULL LIMIT 1", (rs, allele)).fetchone()
+        if row:
+            r.qc = qc.assess(copies, row["af"], row["af_source"],
+                             hemizygous=_hemizygous(row["chrom"], male), platform=platform).to_dict()
+
+
 def run(genome: Genome, include_sensitive: bool = False, use_db: bool = True,
         min_clinvar_stars: int = 1, extra_trait_dirs=None) -> Analysis:
     traits, hidden = evaluate_all(load_traits(extra_trait_dirs), genome, include_sensitive)
     clinvar = gwas = pgs = None
     srcs: list[dict] = []
+    stats = genome.stats()
+    platform = qc.platform_for(genome.source_format)
+    male = stats["inferred_chromosomal_sex"].startswith("XY")
     if use_db and store.db_path().exists():
         con = store.connect()
         try:
             srcs = store.sources(con)
             store.load_user_rsids(con, genome.calls.keys())
             if store.has_source(con, "clinvar"):
-                clinvar = match_clinvar(genome, con, min_clinvar_stars)
+                clinvar = match_clinvar(genome, con, min_clinvar_stars, platform, male)
+                _trait_qc(traits, genome, con, platform, male)
             if store.has_source(con, "gwas"):
                 gwas = match_gwas(genome, con)
             if store.has_source(con, "pgs:"):
                 pgs = score_pgs(genome, con)
         finally:
             con.close()
-    return Analysis(__version__, genome.stats(), traits, hidden, clinvar, gwas, pgs, srcs)
+    return Analysis(__version__, stats, traits, hidden, clinvar, gwas, pgs, srcs)

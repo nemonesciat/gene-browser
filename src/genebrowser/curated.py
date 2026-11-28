@@ -23,6 +23,7 @@ import yaml
 
 from .evidence import CATEGORIES, TIERS
 from .genome import Genome
+from .proxies import ProxyGenome
 
 REQUIRED = ("id", "title", "category", "evidence", "rule", "description")
 
@@ -56,6 +57,8 @@ class TraitResult:
     summary: str = ""
     flag: str = "typical"  # typical | notable | info
     genotypes: dict[str, str] = field(default_factory=dict)
+    proxies: dict[str, dict] = field(default_factory=dict)  # target rsid -> proxy details
+    qc: dict | None = None  # false-positive assessment for the counted allele (qc.py)
 
 
 # ---- loading -----------------------------------------------------------------
@@ -111,11 +114,15 @@ def _apply_outcome(result: TraitResult, outcome: dict | None) -> TraitResult:
     return result
 
 
-def evaluate(trait: Trait, genome: Genome) -> TraitResult:
+def evaluate(trait: Trait, genome: Genome, use_proxies: bool = True) -> TraitResult:
     res = TraitResult(trait=trait, status="no_data")
+    if use_proxies:
+        genome = ProxyGenome(genome)
     for rsid in trait.rsids:
         call = genome.get(rsid)
         res.genotypes[rsid] = call.alleles if call and call.alleles else "no call"
+    if use_proxies:
+        res.proxies = genome.used
 
     rule = trait.rule
     rtype = rule["type"]
@@ -146,13 +153,14 @@ def evaluate(trait: Trait, genome: Genome) -> TraitResult:
     return _apply_outcome(res, rule["outcomes"].get(count))
 
 
-def evaluate_all(traits: list[Trait], genome: Genome, include_sensitive: bool = False):
+def evaluate_all(traits: list[Trait], genome: Genome, include_sensitive: bool = False,
+                 use_proxies: bool = True):
     results, hidden = [], 0
     for t in traits:
         if t.sensitive and not include_sensitive:
             hidden += 1
             continue
-        results.append(evaluate(t, genome))
+        results.append(evaluate(t, genome, use_proxies))
     return results, hidden
 
 

@@ -56,6 +56,29 @@ const ICON = {
   search: '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m11 11 3.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
   logo: '<svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M10 3c0 7 12 9 12 16s-12 6-12 10M22 3c0 7-12 9-12 16s12 6 12 10" fill="none" stroke="var(--series-1)" stroke-width="2.6" stroke-linecap="round"/><path d="M12 8h8M11 13h10M11 19h10M12 24h8" stroke="var(--series-3)" stroke-width="2" stroke-linecap="round"/></svg>',
 };
+// Two "beads" for the two copies you carry; filled = the allele being counted.
+const copiesBadge = (genotype, allele, copies) => {
+  const al = (genotype || '').split('');
+  const beads = al.map((a) => `<span class="bead${a === allele ? ' on' : ''}">${esc(a)}</span>`).join('');
+  const word = copies === 0 ? 'no copies' : copies === 1 ? '1 copy' : `${copies} copies`;
+  return `<span class="copies" data-tip="${esc(`Your genotype is <b>${esc(genotype)}</b>: ${word} of the reported allele <b>${esc(allele)}</b> (one from each parent).`)}">${beads}<span class="faint">${word} of ${esc(allele)}</span></span>`;
+};
+const proxyNote = (t, rs) => {
+  const p = t.proxies && t.proxies[rs];
+  if (!p) return '';
+  return ` <span class="proxytag" data-tip="${esc(`<b>Inferred from ${esc(p.proxy)}</b>${esc(rs)} isn't on your chip. ${esc(p.proxy)} is almost always inherited together with it (r² ${p.r2.EUR} in Europeans, ${p.r2.AFR} in Africans, ${p.r2.EAS} in East Asians). Your ${esc(p.proxy)} genotype ${esc(p.proxy_genotype)} implies ${esc(p.inferred)}.`)}">via ${esc(p.proxy)}</span>`;
+};
+// Call-quality badge (see qc.py): icon + label + explanation, never colour alone.
+const QC_ICON = {
+  probable_false_positive: '<svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="var(--critical)"/><path d="M5.2 5.2l5.6 5.6M10.8 5.2l-5.6 5.6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  possible_false_positive: '<svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 15 14H1z" fill="var(--serious)"/><path d="M8 6v3.6M8 11.4v.1" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>',
+  plausible: '<svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="var(--series-3)"/><path d="M4.8 8.3l2.2 2.2 4.2-4.6" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>',
+};
+const qcBadge = (q, showOk = false) => {
+  if (!q || (!showOk && q.level === 'plausible')) return '';
+  const extra = q.af != null ? `<br><span class="faint">Population frequency ${(q.af * 100).toPrecision(2)}% (${esc(q.af_source || '')})${q.expected_carriers ? ` · carriers: ${esc(q.expected_carriers)}` : ''}${q.expected_homozygotes ? ` · two copies: ${esc(q.expected_homozygotes)}` : ''}</span>` : '';
+  return `<span class="qc qc-${q.level}" data-tip="${esc(`<b>${esc(q.label)}</b>${esc(q.reason)}${extra}`)}">${QC_ICON[q.level]}${esc(q.label)}</span>`;
+};
 const tierBadge = (t, inline = false) =>
   `<span class="tier${inline ? ' inline' : ''}" data-tip="${esc(`<b>Evidence ${t}: ${state.tiers?.[t]?.name || ''}</b>${esc(state.tiers?.[t]?.blurb || '')}`)}"><i style="background:${TIER_COLOR(t)}">${t}</i>${esc(state.tiers?.[t]?.name || '')}</span>`;
 
@@ -668,8 +691,8 @@ async function viewTraits(openId, params) {
         ${tierBadge(t.evidence)}
         <div class="t">${esc(t.title)}</div>
         <div class="l">${t.status === 'called' ? esc(t.label) : 'Not determined'}</div>
-        ${t.status === 'called' && t.flag === 'notable' ? `<div class="flag">${ICON.flag} Worth a closer look</div>` : ''}
-        <div class="g">${esc(t.category_name)} · ${esc(t.genes.join(', '))} · <span class="mono">${Object.entries(t.genotypes).map(([k, v2]) => `${esc(k)} ${esc(v2)}`).join(' · ')}</span></div>
+        ${t.status === 'called' && t.flag === 'notable' ? `<div class="flag">${ICON.flag} Worth a closer look</div>` : ''}${t.qc && t.qc.level !== 'plausible' ? `<div style="margin-top:.35rem">${qcBadge(t.qc)}</div>` : ''}
+        <div class="g">${esc(t.category_name)} · ${esc(t.genes.join(', '))} · <span class="mono">${Object.entries(t.genotypes).map(([k, v2]) => `${esc(k)} ${esc(v2)}${proxyNote(t, k)}`).join(' · ')}</span></div>
       </div>`).join('')}</div>` : '<div class="empty">No traits match these filters.</div>';
     $$('#tcards .card').forEach((c) => c.addEventListener('click', () => openTrait(c.dataset.id)));
   };
@@ -710,6 +733,16 @@ function openTrait(id) {
       <dt>Genes</dt><dd>${t.genes.map((g) => `<a href="#/gene/${encodeURIComponent(g)}">${esc(g)}</a>`).join(', ')}</dd>
       ${t.positions.map((p) => `<dt>Location</dt><dd><a href="#/chromosome/${p.chrom}/${Math.max(0, p.pos - 250000)}-${p.pos + 250000}">chr${esc(p.chrom)}:${fmt(p.pos)}</a></dd>`).join('')}
     </dl>
+    ${Object.entries(t.proxies || {}).map(([rs, p]) => `<div class="notice" style="margin:.8rem 0">
+      <b>${esc(rs)} was inferred from a proxy SNP</b>
+      Your chip doesn't test ${esc(rs)}, but it does test <a href="#/snp/${esc(p.proxy)}" class="mono">${esc(p.proxy)}</a>, which is almost always inherited
+      together with it. Your ${esc(p.proxy)} genotype <span class="mono">${esc(p.proxy_genotype)}</span> implies <span class="mono">${esc(p.inferred)}</span> at ${esc(rs)}.
+      How reliably, by ancestry (1000 Genomes):
+      <table class="data" style="margin-top:.5rem"><thead><tr><th>Population</th><th class="n">r²</th><th class="n">Exact genotype match</th></tr></thead><tbody>
+      ${[['EUR', 'European'], ['AMR', 'Admixed American'], ['SAS', 'South Asian'], ['EAS', 'East Asian'], ['AFR', 'African']].map(([k, n2]) => p.r2[k] == null ? '' :
+        `<tr><td>${n2}</td><td class="n">${p.r2[k].toFixed(2)}</td><td class="n">${pct(p.concordance[k], 1)}</td></tr>`).join('')}
+      </tbody></table></div>`).join('')}
+    ${t.qc && t.qc.level !== 'plausible' ? `<div class="notice" style="margin:.8rem 0"><b>${qcBadge(t.qc)}</b>${esc(t.qc.reason)}</div>` : ''}
     <h3>About</h3><p>${esc(t.description)}</p>
     ${t.caveats ? `<h3>Caveats</h3><p>${esc(t.caveats)}</p>` : ''}
     <h3>Evidence ${t.evidence}: ${esc(t.evidence_name)}</h3><p class="muted">${esc(state.tiers[t.evidence].blurb)}</p>
@@ -819,23 +852,24 @@ async function viewClinvar() {
     $('#cvok').onclick = () => { state.clinvarGate = true; sessionStorage.setItem('gb-clinvar', '1'); viewClinvar(); };
     return;
   }
-  let sig = 'all', q = '';
+  let sig = 'all', q = '', hideFP = true;
   const groups = { all: 'All', path: 'Pathogenic / likely', risk: 'Risk factor', drug: 'Drug response', prot: 'Protective' };
   const match = (r) => { const s = r.significance.toLowerCase();
     return sig === 'all' || (sig === 'path' && s.includes('pathogenic')) || (sig === 'risk' && s.includes('risk')) || (sig === 'drug' && s.includes('drug')) || (sig === 'prot' && s.includes('protective')); };
   $('#cv').innerHTML = `<div class="filters">${Object.entries(groups).map(([k, n]) => `<span class="chip ${k === sig ? 'on' : ''}" data-s="${k}">${n} <span class="faint">${rows.filter((r) => { const o = sig; sig = k; const m = match(r); sig = o; return m; }).length}</span></span>`).join('')}
-    <input type="search" id="cvq" placeholder="Filter by gene or condition"></div><div class="panel" style="padding:0;overflow:auto"><table class="data" id="cvt"></table></div>`;
+    <input type="search" id="cvq" placeholder="Filter by gene or condition"><label><input type="checkbox" id="cvfp" checked> Hide probable false positives <span class="faint">(${rows.filter((r) => r.qc && r.qc.level === "probable_false_positive").length})</span></label></div><p class="faint" style="font-size:.85rem;margin:-.3rem 0 .8rem">The <b>call check</b> column compares each call with how common the variant is in the population. Two copies of a rare variant, or one copy of an ultra-rare one, is far more often a chip error than a real result.</p><div class="panel" style="padding:0;overflow:auto"><table class="data" id="cvt"></table></div>`;
   const draw = () => {
     const ql = q.toLowerCase();
-    const list = rows.filter((r) => match(r) && (!ql || r.gene.toLowerCase().includes(ql) || r.phenotypes.join(' ').toLowerCase().includes(ql)));
-    $('#cvt').innerHTML = `<thead><tr><th>Gene</th><th>Variant</th><th>Significance</th><th>Review</th><th>Conditions</th><th>You</th></tr></thead><tbody>
+    const list = rows.filter((r) => match(r) && !(hideFP && r.qc && r.qc.level === 'probable_false_positive') && (!ql || r.gene.toLowerCase().includes(ql) || r.phenotypes.join(' ').toLowerCase().includes(ql)));
+    $('#cvt').innerHTML = `<thead><tr><th>Gene</th><th>Variant</th><th>Significance</th><th>Review</th><th>Conditions</th><th>You</th><th>Call check</th></tr></thead><tbody>
       ${list.map((r) => `<tr class="click" data-href="#/snp/${esc(r.rsid)}"><td><a href="#/gene/${encodeURIComponent(r.gene)}">${esc(r.gene)}</a></td>
         <td class="mono">${esc(r.rsid)}<div class="faint" style="font-size:.78rem;font-family:inherit">${esc(r.name).slice(0, 70)}</div></td><td>${esc(r.significance)}</td>
         <td data-tip="${esc(esc(r.review_status))}">${'★'.repeat(r.stars)}${'☆'.repeat(4 - r.stars)}</td><td>${esc(r.phenotypes.slice(0, 3).join('; '))}</td>
-        <td class="mono">${esc(r.genotype)} <span class="faint">×${r.copies}</span></td></tr>`).join('') || '<tr><td colspan="6" class="faint">No matches.</td></tr>'}</tbody>`;
+        <td>${copiesBadge(r.genotype, r.alt || "", r.copies)}</td><td>${qcBadge(r.qc, true)}</td></tr>`).join('') || '<tr><td colspan="7" class="faint">No matches.</td></tr>'}</tbody>`;
   };
   $$('.chip[data-s]').forEach((c) => c.addEventListener('click', () => { sig = c.dataset.s; $$('.chip[data-s]').forEach((x) => x.classList.toggle('on', x === c)); draw(); }));
   $('#cvq').oninput = (e) => { q = e.target.value; draw(); };
+  $('#cvfp').onchange = (e) => { hideFP = e.target.checked; draw(); };
   draw();
 }
 
@@ -870,7 +904,7 @@ async function viewGwasTrait(name) {
     <div class="notice" style="margin-bottom:1rem">Individual associations have small effects and were mostly found in specific populations. Counting alleles is not a risk score; see <a href="#/pgs">Polygenic scores</a> for a weighted approach.</div>
     <div class="panel" style="padding:0;overflow:auto"><table class="data"><thead><tr><th>SNP</th><th>Gene</th><th>Reported allele</th><th>You</th><th class="n">Effect</th><th class="n">p</th><th>Reported as</th><th></th></tr></thead><tbody>
     ${d.hits.map((h) => `<tr><td><a class="mono" href="#/snp/${esc(h.rsid)}">${esc(h.rsid)}</a></td><td>${esc(h.gene)}</td>
-      <td class="mono">${esc(h.risk_allele)}${h.freq ? ` <span class="faint">${pct(h.freq, 0)}</span>` : ''}</td><td class="mono">${esc(h.genotype)} <span class="faint">×${h.copies}</span></td>
+      <td class="mono">${esc(h.risk_allele)}${h.freq ? ` <span class="faint">${pct(h.freq, 0)}</span>` : ''}</td><td>${copiesBadge(h.genotype, h.risk_allele, h.copies)}</td>
       <td class="n">${h.effect ?? ''} <span class="faint">${esc(h.ci || '')}</span></td><td class="n">${sci(h.p)}</td><td class="faint">${esc(h.reported_trait)}</td>
       <td>${h.pubmed ? `<a href="https://pubmed.ncbi.nlm.nih.gov/${esc(h.pubmed)}/" target="_blank" rel="noreferrer">PubMed</a>` : ''}</td></tr>`).join('')}
     </tbody></table></div>`;

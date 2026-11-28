@@ -32,6 +32,14 @@ labels about how strong that science is.
 - **GWAS Catalog**: thousands of genome-wide significant trait associations (chronotype,
   self-reported tiredness, neuroticism, coffee intake, height, ...), searchable.
 - **Polygenic scores** from the PGS Catalog, with coverage and an approximate percentile.
+- **Proxy SNPs**: when your chip lacks a curated marker, Gene Browser can infer it from a
+  neighbouring SNP that is inherited with it. Proxies, allele pairings and r² per ancestry are
+  computed from phased 1000 Genomes haplotypes (`scripts/build_proxies.py`), never hand-typed,
+  and every inferred result says so.
+- **False-positive call checks**: each ClinVar match (and curated result, where frequency data
+  exists) is compared with its population frequency. Homozygous calls for rare variants and
+  calls for ultra-rare variants are flagged as *possible* or *probable* chip errors, since
+  re-testing studies found most such consumer-chip calls were wrong.
 - **Static HTML report** (`genebrowser analyze`): a single offline file you can keep.
 
 \* Sensitive results such as APOE are **hidden unless you explicitly ask** for them.

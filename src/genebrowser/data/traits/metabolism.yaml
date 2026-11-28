@@ -46,6 +46,7 @@
     type: allele_count
     rsid: rs671
     allele: A
+    expect: {gene: ALDH2, aa: K}  # verified with scripts/verify_traits.py
     outcomes:
       0: {label: Typical acetaldehyde clearance, flag: typical,
           summary: "No copies of the low-activity variant."}
@@ -67,6 +68,7 @@
     type: allele_count
     rsid: rs1229984
     allele: T
+    expect: {gene: ADH1B, aa: H}  # verified with scripts/verify_traits.py
     outcomes:
       0: {label: Typical ADH1B speed, flag: typical, summary: "The most common genotype in European and African populations."}
       1: {label: Faster alcohol breakdown, flag: notable, summary: "One copy of the fast variant. Associated with less heavy drinking on average."}
@@ -108,6 +110,7 @@
     type: allele_count
     rsid: rs1801133
     allele: A
+    expect: {gene: MTHFR, aa: V}  # verified with scripts/verify_traits.py
     outcomes:
       0: {label: Typical MTHFR activity, flag: typical, summary: "No copies of 677T."}
       1: {label: Slightly reduced MTHFR activity, flag: typical, summary: "One copy of 677T (very common)."}

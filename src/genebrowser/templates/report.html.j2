@@ -156,7 +156,7 @@ footer { color: var(--muted); font-size: .85rem; margin-top: 3rem; border-top: 1
   <details class="gate"><summary>I understand: show {{ a.clinvar | length }} ClinVar match{{ 'es' if a.clinvar|length != 1 }}</summary>
   {% if a.clinvar %}
   <table>
-    <thead><tr><th>Gene</th><th>Variant</th><th>Significance</th><th>Review</th><th>Conditions</th><th>Your genotype</th></tr></thead>
+    <thead><tr><th>Gene</th><th>Variant</th><th>Significance</th><th>Review</th><th>Conditions</th><th>Your genotype</th><th>Call check</th></tr></thead>
     <tbody>
     {% for h in a.clinvar %}
     <tr><td>{{ h.gene }}</td>
@@ -164,7 +164,8 @@ footer { color: var(--muted); font-size: .85rem; margin-top: 3rem; border-top: 1
       <td>{{ h.significance }}</td>
       <td title="{{ h.review_status }}">{{ '★' * h.stars }}{{ '☆' * (4 - h.stars) }}</td>
       <td>{{ h.phenotypes[:3] | join('; ') }}{% if h.phenotypes|length > 3 %} …{% endif %}</td>
-      <td class="mono">{{ h.genotype }} ({{ h.copies }} cop{{ 'y' if h.copies == 1 else 'ies' }})</td></tr>
+      <td class="mono">{{ h.genotype }} ({{ h.copies }} cop{{ 'y' if h.copies == 1 else 'ies' }})</td>
+      <td title="{{ h.qc.reason if h.qc else '' }}">{% if h.qc %}{% if h.qc.level == 'probable_false_positive' %}✖ {% elif h.qc.level == 'possible_false_positive' %}⚠ {% else %}✓ {% endif %}{{ h.qc.label }}{% if h.qc.level != 'plausible' %}<br><span class="muted" style="font-size:.8rem">{{ h.qc.reason }}</span>{% endif %}{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table>

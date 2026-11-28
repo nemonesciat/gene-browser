@@ -18,6 +18,7 @@
     type: allele_count
     rsid: rs6025
     allele: T
+    expect: {gene: F5, aa: Q}  # verified with scripts/verify_traits.py
     outcomes:
       0: {label: Factor V Leiden not detected, flag: typical}
       1: {label: One copy of Factor V Leiden, flag: notable,

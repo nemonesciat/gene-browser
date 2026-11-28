@@ -50,6 +50,7 @@
     type: allele_count
     rsid: rs6265
     allele: T
+    expect: {gene: BDNF, aa: M}  # verified with scripts/verify_traits.py
     outcomes:
       0: {label: Val/Val, flag: info}
       1: {label: Val/Met, flag: info}

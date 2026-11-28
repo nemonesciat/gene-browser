@@ -25,6 +25,7 @@ from .evidence import CATEGORIES, TIERS
 from .genome import Genome
 from .genomeref import CENTROMERES, CHROMOSOMES, LENGTHS
 from .parsers import UnsupportedFormatError, load_genome_bytes
+from .proxies import proxy_table
 
 MAX_UPLOAD = 200 * 1024 * 1024
 _GENE_SPLIT = re.compile(r"\s+-\s+|,\s*|;\s*")
@@ -38,11 +39,15 @@ def _display_chrom(chrom: str) -> str:
 def trait_to_dict(r: TraitResult, genome: Genome) -> dict:
     t = r.trait
     positions = []
+    table = proxy_table()
     for rs in t.rsids:
         c = genome.get(rs)
         if c:
             positions.append({"rsid": rs, "chrom": c.chrom, "pos": c.pos})
+        elif rs in r.proxies and rs in table:  # inferred via a proxy: place at the target
+            positions.append({"rsid": rs, "chrom": table[rs]["chrom"], "pos": table[rs]["pos"]})
     return {
+        "proxies": r.proxies, "qc": r.qc,
         "id": t.id, "title": t.title, "category": t.category,
         "category_name": CATEGORIES[t.category], "evidence": t.evidence,
         "evidence_name": TIERS[t.evidence]["name"], "genes": t.genes,

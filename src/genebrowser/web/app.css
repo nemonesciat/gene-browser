@@ -207,3 +207,16 @@ code.cmd { background: var(--surface-2); padding: .1rem .4rem; border-radius: 5p
   .grid2 { grid-template-columns: 1fr; }
   .points { grid-template-columns: 1fr; }
 }
+
+/* allele copies: two beads, filled = the counted allele */
+.copies { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.copies .faint { margin-left: .35rem; font-size: .82rem; }
+.bead { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%;
+  font: 600 .72rem ui-monospace, Consolas, monospace; border: 1.5px solid var(--line); color: var(--text-secondary); }
+.bead.on { background: var(--series-1); border-color: var(--series-1); color: #fff; }
+.proxytag { font-family: system-ui, sans-serif; font-size: .74rem; color: var(--accent); border: 1px solid currentColor;
+  border-radius: 99px; padding: 0 .4rem; margin-left: .2rem; white-space: nowrap; }
+
+/* call-quality badges */
+.qc { display: inline-flex; align-items: center; gap: .3rem; font-size: .8rem; white-space: nowrap; color: var(--text-secondary); }
+.qc-probable_false_positive { color: var(--text-primary); font-weight: 600; }
