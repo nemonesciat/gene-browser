@@ -7,7 +7,7 @@ import sqlite3
 from collections import defaultdict
 from dataclasses import dataclass, field
 
-from . import __version__, gwas_scores, qc, store
+from . import __version__, carrier, gwas_scores, qc, risk, store
 from .curated import TraitResult, evaluate_all, load_traits
 from .evidence import CATEGORY_ORDER
 from .genome import Genome
@@ -66,6 +66,7 @@ class Analysis:
     sources: list[dict]
     trait_scores: list | None = None  # gwas_scores.TraitScore, exploratory
     score_inflation: float = 1.0
+    carriers: list[dict] | None = None  # carrier.CarrierFinding dicts
 
     def traits_by_category(self) -> list[tuple[str, list[TraitResult]]]:
         groups: dict[str, list[TraitResult]] = defaultdict(list)
@@ -194,7 +195,7 @@ def _trait_qc(traits: list[TraitResult], genome: Genome, con: sqlite3.Connection
 def run(genome: Genome, include_sensitive: bool = False, use_db: bool = True,
         min_clinvar_stars: int = 1, extra_trait_dirs=None) -> Analysis:
     traits, hidden = evaluate_all(load_traits(extra_trait_dirs), genome, include_sensitive)
-    clinvar = gwas = pgs = trait_scores = None
+    clinvar = gwas = pgs = trait_scores = carriers = None
     inflation = 1.0
     srcs: list[dict] = []
     stats = genome.stats()
@@ -208,12 +209,15 @@ def run(genome: Genome, include_sensitive: bool = False, use_db: bool = True,
             if store.has_source(con, "clinvar"):
                 clinvar = match_clinvar(genome, con, min_clinvar_stars, platform, male)
                 _trait_qc(traits, genome, con, platform, male)
+                if store.has_source(con, "hpo"):
+                    carriers = [f.to_dict() for f in carrier.classify(clinvar, con, male)]
             if store.has_source(con, "gwas"):
                 gwas = match_gwas(genome, con)
                 trait_scores, inflation = gwas_scores.score_all(gwas, genome)
+                risk.attach(traits, con)
             if store.has_source(con, "pgs:"):
                 pgs = score_pgs(genome, con)
         finally:
             con.close()
     return Analysis(__version__, stats, traits, hidden, clinvar, gwas, pgs, srcs,
-                    trait_scores, inflation)
+                    trait_scores, inflation, carriers)

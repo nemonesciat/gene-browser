@@ -68,6 +68,14 @@ def assess(copies: int, af: float | None, af_source: str | None = None,
         carriers = one_in(af if hemizygous else 2 * af * (1 - af) + af * af)
         homs = "" if hemizygous else one_in(af * af)
 
+    if (af is None or af == 0) and copies >= 2 and not hemizygous:
+        return CallQuality(
+            PROBABLE, LABELS[PROBABLE],
+            "Your chip reports two copies of a variant so rare it has no recorded population "
+            "frequency. Two copies of such a variant would be expected in far fewer than one in a "
+            "million people; a genotyping error is much more likely.",
+            af, af_source)
+
     if af is None or af == 0:
         return CallQuality(
             POSSIBLE, LABELS[POSSIBLE],

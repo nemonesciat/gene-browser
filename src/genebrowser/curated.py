@@ -40,6 +40,7 @@ class Trait:
     caveats: str = ""
     sensitive: bool = False
     references: list[dict] = field(default_factory=list)
+    risk: dict | None = None  # {gwas_trait, outcome}: odds ratios looked up in the GWAS Catalog
 
     @property
     def rsids(self) -> list[str]:
@@ -59,6 +60,7 @@ class TraitResult:
     genotypes: dict[str, str] = field(default_factory=dict)
     proxies: dict[str, dict] = field(default_factory=dict)  # target rsid -> proxy details
     qc: dict | None = None  # false-positive assessment for the counted allele (qc.py)
+    risk: dict | None = None  # relative odds from GWAS odds ratios (risk.py)
 
 
 # ---- loading -----------------------------------------------------------------

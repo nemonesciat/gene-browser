@@ -59,8 +59,10 @@ class Genome:
     calls: dict[str, Call] = field(default_factory=dict)
     by_position: dict[tuple[str, int], Call] = field(default_factory=dict)
     total_rows: int = 0
+    _stats: dict | None = field(default=None, repr=False, compare=False)
 
     def add(self, call: Call) -> None:
+        self._stats = None
         self.total_rows += 1
         self.calls[call.rsid] = call
         if call.pos > 0:
@@ -120,6 +122,12 @@ class Genome:
     # ---- quality summaries -------------------------------------------------
 
     def stats(self) -> dict:
+        """Quality summary (cached; it walks every call)."""
+        if self._stats is None:
+            self._stats = self._compute_stats()
+        return dict(self._stats)
+
+    def _compute_stats(self) -> dict:
         called = sum(1 for c in self.calls.values() if c.is_called)
         auto_het = auto_called = 0
         x_het = x_called = y_called = 0

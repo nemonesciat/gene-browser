@@ -78,6 +78,7 @@
   title: Prothrombin G20210A (blood clotting)
   category: health
   evidence: A
+  risk: {gwas_trait: venous thromboembolism, outcome: "venous blood clots (VTE)"}
   genes: [F2]
   description: >
     This variant raises blood levels of prothrombin, a clotting factor, and is the second most
@@ -101,6 +102,7 @@
   title: Lipoprotein(a) level (LPA)
   category: health
   evidence: A
+  risk: {gwas_trait: coronary artery, outcome: "coronary artery disease"}
   genes: [LPA]
   description: >
     Lipoprotein(a), or Lp(a), is an LDL-like particle whose level is about 90% genetic and
@@ -144,6 +146,7 @@
   title: Coronary artery disease tendency (9p21)
   category: health
   evidence: B
+  risk: {gwas_trait: coronary artery, outcome: "coronary artery disease"}
   genes: [CDKN2B-AS1]
   description: >
     The 9p21 region was the first and is still one of the strongest common genetic signals
@@ -167,6 +170,7 @@
   title: Uric acid & gout tendency (ABCG2 Q141K)
   category: health
   evidence: A
+  risk: {gwas_trait: gout, outcome: "gout"}
   genes: [ABCG2]
   description: >
     ABCG2 pumps uric acid out through the gut and kidneys. The Q141K variant halves its
@@ -187,6 +191,7 @@
   title: Celiac disease susceptibility (HLA-DQ2.5 tag)
   category: health
   evidence: B
+  risk: {gwas_trait: celiac, outcome: "celiac disease"}
   genes: [HLA-DQA1, HLA-DQB1]
   description: >
     Almost everyone with celiac disease carries HLA-DQ2.5 or DQ8. This SNP tags DQ2.5. The
@@ -210,6 +215,7 @@
   title: Nicotine dependence & smoking intensity (CHRNA5)
   category: behavior
   evidence: A
+  risk: {gwas_trait: chronic obstructive, outcome: "COPD"}
   genes: [CHRNA5]
   description: >
     CHRNA5 encodes part of a nicotine receptor in the brain. The D398N variant dulls the

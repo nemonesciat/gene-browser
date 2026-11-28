@@ -47,7 +47,7 @@ def trait_to_dict(r: TraitResult, genome: Genome) -> dict:
         elif rs in r.proxies and rs in table:  # inferred via a proxy: place at the target
             positions.append({"rsid": rs, "chrom": table[rs]["chrom"], "pos": table[rs]["pos"]})
     return {
-        "proxies": r.proxies, "qc": r.qc,
+        "proxies": r.proxies, "qc": r.qc, "risk": r.risk,
         "rule_inheritance": t.rule.get("inheritance", "autosomal"),
         "id": t.id, "title": t.title, "category": t.category,
         "category_name": CATEGORIES[t.category], "evidence": t.evidence,
@@ -191,6 +191,8 @@ class Session:
             "pgs_count": None if a.pgs is None else len(a.pgs),
             "gene_count": len(self.genes),
             "explore_count": None if a.trait_scores is None else len(a.trait_scores),
+            "carrier_count": None if a.carriers is None else sum(
+                1 for f in a.carriers if (f.get("qc") or {}).get("level") != "probable_false_positive"),
             "include_sensitive": self.include_sensitive,
             "tiers": TIERS, "categories": CATEGORIES,
         }
@@ -481,6 +483,15 @@ def make_handler(app: App, port_ref: list[int]):
             if path == "/api/gwas/trait":
                 r = s.gwas_trait(q.get("name", ""))
                 return self._json(r) if r else self._error(404, "Trait not found")
+            if path == "/api/carrier":
+                a = s.analysis
+                return self._json({
+                    "clinvar_installed": a.clinvar is not None,
+                    "inheritance_installed": a.carriers is not None,
+                    "findings": a.carriers or [],
+                    "risk_traits": [t for t in s.traits if t.get("risk")],
+                    "male": s.genome.stats()["inferred_chromosomal_sex"].startswith("XY"),
+                })
             if path == "/api/explore":
                 return self._json(s.explore())
             if path == "/api/explore/trait":

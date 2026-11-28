@@ -6,6 +6,7 @@
   title: Factor V Leiden (blood clotting)
   category: health
   evidence: A
+  risk: {gwas_trait: venous thromboembolism, outcome: "venous blood clots (VTE)"}
   genes: [F5]
   description: >
     Factor V Leiden makes a clotting protein resistant to being switched off, raising the risk
@@ -56,6 +57,7 @@
   title: Type 2 diabetes tendency (TCF7L2)
   category: health
   evidence: B
+  risk: {gwas_trait: type 2 diabetes, outcome: "type 2 diabetes"}
   genes: [TCF7L2]
   description: >
     rs7903146 in TCF7L2 is the strongest single common-variant association with type 2

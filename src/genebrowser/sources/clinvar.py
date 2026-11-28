@@ -34,7 +34,7 @@ STARS = {
 }
 
 COLUMNS = ("rsid", "chrom", "pos", "ref", "alt", "gene", "name", "significance",
-           "review_status", "stars", "phenotypes", "variation_id", "af", "af_source")
+           "review_status", "stars", "phenotypes", "variation_id", "af", "af_source", "disease_ids")
 INSERT = f"INSERT INTO clinvar ({','.join(COLUMNS)}) VALUES ({','.join('?' * len(COLUMNS))})"
 
 
@@ -69,10 +69,31 @@ def _import_summary(fh, con) -> int:
         review = r.get("ReviewStatus", "")
         rows.append((f"rs{rs}", r.get("Chromosome"), int(r.get("PositionVCF") or r.get("Start") or 0),
                      ref, alt, r.get("GeneSymbol"), r.get("Name"), sig, review, STARS.get(review, 0),
-                     r.get("PhenotypeList"), int(r.get("VariationID") or 0), None, None))
+                     r.get("PhenotypeList"), int(r.get("VariationID") or 0), None, None,
+                     _disease_ids(r.get("PhenotypeIDS", "").replace(";", "|"))))
         if len(rows) >= 50_000:
             n += _flush(con, rows)
     return n + _flush(con, rows)
+
+
+def _disease_ids(raw: str) -> str:
+    """Disease IDs per condition, aligned with the phenotype list.
+
+    ClinVar separates conditions with "|" (same order as CLNDN / PhenotypeList) and the IDs
+    of one condition with ",". Output keeps that alignment, in HPO's spelling:
+    "OMIM:603903,ORPHA:232|OMIM:141749|" (empty slot = no usable ID for that condition).
+    """
+    groups = []
+    for group in (raw or "").split("|"):
+        ids = []
+        for tok in group.split(","):
+            tok = tok.strip()
+            if tok.startswith("OMIM:") and tok[5:].isdigit():
+                ids.append(tok)
+            elif tok.startswith("Orphanet:"):
+                ids.append("ORPHA:" + tok.split(":")[-1].removeprefix("ORPHA"))
+        groups.append(",".join(dict.fromkeys(ids)))
+    return "|".join(groups) if any(groups) else ""
 
 
 def _clean(v: str) -> str:
@@ -103,9 +124,10 @@ def _import_vcf(fh, con) -> int:
                 af, src = v, label
                 break
         hgvs = f.get("CLNHGVS", "").replace("%3D", "=")
+        dids = _disease_ids(f.get("CLNDISDB", ""))
         for rs in f["RS"].split("|"):
             rows.append((f"rs{rs}", chrom, int(pos), ref, alt, gene, hgvs, sig, review,
-                         STARS.get(review, 0), phen, int(vid) if vid.isdigit() else 0, af, src))
+                         STARS.get(review, 0), phen, int(vid) if vid.isdigit() else 0, af, src, dids))
         if len(rows) >= 50_000:
             n += _flush(con, rows)
     return n + _flush(con, rows)

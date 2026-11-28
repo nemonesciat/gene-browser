@@ -167,13 +167,13 @@ applyTheme();
 // shell
 // ---------------------------------------------------------------------------
 const NAV = [
-  ['', 'Overview'], ['genome', 'Genome map'], ['traits', 'Traits'], ['explore', 'Trait explorer'], ['genes', 'Genes'], ['lineage', 'X, Y & mtDNA'], ['snp', 'SNP lookup'],
+  ['', 'Overview'], ['genome', 'Genome map'], ['traits', 'Traits'], ['explore', 'Trait explorer'], ['carrier', 'Carrier & risk'], ['genes', 'Genes'], ['lineage', 'X, Y & mtDNA'], ['snp', 'SNP lookup'],
   null, ['clinvar', 'ClinVar'], ['gwas', 'GWAS associations'], ['pgs', 'Polygenic scores'], null, ['about', 'About & data'],
 ];
 
 function renderShell() {
   const s = state.summary;
-  const badge = { explore: s.explore_count, traits: s.trait_counts.called, genes: s.gene_count, clinvar: s.clinvar_count, gwas: s.gwas_count, pgs: s.pgs_count };
+  const badge = { carrier: s.carrier_count, explore: s.explore_count, traits: s.trait_counts.called, genes: s.gene_count, clinvar: s.clinvar_count, gwas: s.gwas_count, pgs: s.pgs_count };
   $('#app').innerHTML = `
   <div class="shell">
     <aside class="side">
@@ -810,6 +810,77 @@ async function viewGene(name) {
 
 
 
+
+// ---- carrier status & risk ------------------------------------------------------------
+const MODE_LABEL = { recessive: 'Autosomal recessive', dominant: 'Autosomal dominant', x_recessive: 'X-linked recessive',
+  x_linked: 'X-linked', x_dominant: 'X-linked dominant', mitochondrial: 'Mitochondrial', y_linked: 'Y-linked', unknown: 'Inheritance not recorded' };
+const STATUS = {
+  carrier: { t: 'Carrier', d: 'One copy of a recessive variant' },
+  two_copies: { t: 'Two copies', d: 'Recessive variant on both copies' },
+  two_variants: { t: 'Two variants, same gene', d: 'Phase unknown' },
+  hemizygous: { t: 'Single X', d: 'X-linked variant, no second copy' },
+  dominant: { t: 'Dominant', d: 'One copy may be enough' },
+  mitochondrial: { t: 'Mitochondrial', d: 'Maternally inherited' },
+  unknown: { t: 'Other', d: 'Inheritance not recorded' },
+};
+const punnett = () => `<div class="punnett" aria-label="Two carrier parents: 1 in 4 children unaffected, 2 in 4 carriers, 1 in 4 affected">
+  <div></div><div class="ph">Parent 1: <b>A</b></div><div class="ph">Parent 1: <b>a</b></div>
+  <div class="ph">Parent 2: <b>A</b></div><div class="pc ok">AA<br><span>not a carrier</span></div><div class="pc car">Aa<br><span>carrier</span></div>
+  <div class="ph">Parent 2: <b>a</b></div><div class="pc car">aA<br><span>carrier</span></div><div class="pc aff">aa<br><span>affected</span></div></div>`;
+const oddsBars = (r) => {
+  const max = Math.max(...r.by_copies);
+  return `<div class="odds">${r.by_copies.map((v, i) => `<div class="orow${i === r.copies ? ' you' : ''}">
+    <span class="ol">${i} cop${i === 1 ? 'y' : 'ies'}${i === r.copies ? ' <b>(you)</b>' : ''}</span>
+    <span class="ob"><i style="width:${(v / max) * 100}%"></i></span><span class="ov num">×${v.toFixed(2)}</span></div>`).join('')}</div>`;
+};
+
+async function viewCarrier() {
+  const d = await api('/api/carrier');
+  const hideFP = carrierState.hideFP;
+  const shown = d.findings.filter((f) => !hideFP || !f.qc || f.qc.level !== 'probable_false_positive');
+  const nFP = d.findings.length - d.findings.filter((f) => !f.qc || f.qc.level !== 'probable_false_positive').length;
+  const groups = ['two_copies', 'two_variants', 'hemizygous', 'dominant', 'carrier', 'mitochondrial', 'unknown']
+    .map((k) => [k, shown.filter((f) => f.status === k)]).filter(([, l]) => l.length);
+  content().innerHTML = `
+    <div class="pagehead"><div><h1>Carrier status & risk</h1>
+      <div class="muted">What pathogenic variants mean depends on how the condition is inherited, and risk variants are easiest to read as "compared with whom".</div></div></div>
+    <div class="grid2">
+      <div class="panel"><h2>How recessive inheritance works</h2>
+        <p class="muted" style="margin-top:0">Most pathogenic variants found in healthy people are <b>recessive</b>: one copy makes you a carrier, usually without symptoms.
+        If two carriers of variants in the <i>same gene</i> have children, each child has a 1 in 4 chance of inheriting two copies.</p>${punnett()}</div>
+      <div class="panel"><h2>Before reading further</h2>
+        <ul class="tight">
+          <li><b>Chips miscall rare variants often.</b> Each finding has a call check. Probable chip errors are hidden by default${nFP ? ` (${nFP} hidden)` : ''}.</li>
+          <li><b>Penetrance varies.</b> Many people with a "dominant" pathogenic variant never develop the condition.</li>
+          <li><b>Absence means little.</b> Chips test a tiny fraction of known pathogenic variants. Clinical carrier screening sequences whole genes.</li>
+          <li>Inheritance comes from the Human Phenotype Ontology; classifications from ClinVar.</li>
+        </ul>
+        <label class="faint"><input type="checkbox" id="cfp" ${hideFP ? 'checked' : ''}> Hide probable chip errors</label></div>
+    </div>
+    <h2 style="margin-top:1.4rem">Carrier & pathogenic findings</h2>
+    ${!d.clinvar_installed ? installHint('ClinVar', 'genebrowser db fetch clinvar')
+      : !d.inheritance_installed ? installHint('Inheritance data', 'genebrowser db fetch inheritance')
+      : !shown.length ? '<div class="empty">No pathogenic findings to show. That is the most common result, and it does not rule out variants your chip doesn\'t test.</div>'
+      : groups.map(([k, list]) => `<h3>${esc(STATUS[k].t)} <span class="faint" style="font-weight:400">· ${esc(STATUS[k].d)}</span></h3>
+        <div class="cards">${list.map((f) => `<div class="card" data-href="#/snp/${esc(f.rsids[0])}">
+          <div class="top"><div class="t">${esc(f.gene)}</div><span class="modetag">${esc(MODE_LABEL[f.mode] || f.mode)}</span></div>
+          <div class="l">${esc(f.headline)}</div><div class="s">${esc(f.meaning)}</div>
+          <div class="g"><span class="gt mono">${esc(f.rsids.join(', '))}</span> · ${esc(f.significance)} · ${'★'.repeat(f.stars)}${'☆'.repeat(4 - f.stars)}</div>
+          ${f.qc ? `<div style="margin-top:.4rem">${qcBadge(f.qc, true)}</div>` : ''}</div>`).join('')}</div>`).join('')}
+
+    <h2 style="margin-top:1.6rem">Risk factors, as relative odds</h2>
+    <p class="muted">For curated risk variants with odds ratios in the GWAS Catalog: your odds compared with someone who has no copies, using the median of the
+      published odds ratios. <b>Relative, not absolute.</b> For example, ×1.5 on a condition that affects 2 in 100 people is about 3 in 100.</p>
+    ${d.risk_traits.length ? `<div class="cards">${d.risk_traits.map((t) => `<div class="card" data-href="#/traits/${t.id}">
+      <div class="top"><div class="t">${esc(t.risk.outcome)}</div>${tierBadge(t.evidence, false, true)}</div>
+      <div class="s">${esc(t.title)} · your genotype <span class="mono">${esc(Object.values(t.genotypes)[0])}</span></div>
+      ${oddsBars(t.risk)}
+      <div class="g">Odds ratio ${t.risk.odds_ratio_per_copy} per copy · median of ${t.risk.studies} stud${t.risk.studies === 1 ? 'y' : 'ies'} · assumes each copy multiplies the odds</div></div>`).join('')}</div>`
+      : '<div class="empty">Needs the GWAS Catalog (<code class="cmd">genebrowser db fetch gwas</code>).</div>'}`;
+  $('#cfp').onchange = (e) => { carrierState.hideFP = e.target.checked; viewCarrier(); };
+}
+const carrierState = { hideFP: true };
+
 // ---- trait explorer (GWAS-derived, exploratory) -------------------------------------
 const BAND_TEXT = { higher: 'Higher than average', 'somewhat higher': 'Somewhat higher', typical: 'About average',
   'somewhat lower': 'Somewhat lower', lower: 'Lower than average' };
@@ -1165,6 +1236,7 @@ async function route() {
     else if (page === 'genome') await viewGenome();
     else if (page === 'chromosome') await viewChromosome((parts[1] || '1').toUpperCase(), parts[2]);
     else if (page === 'traits') await viewTraits(parts[1], params);
+    else if (page === 'carrier') await viewCarrier();
     else if (page === 'explore') await (parts[1] ? viewExploreTrait(parts[1]) : viewExplore(params));
     else if (page === 'genes') await viewGenes();
     else if (page === 'lineage') await viewLineage();

@@ -126,11 +126,18 @@ def db_status():
 
 
 @db.command("fetch")
-@click.argument("source", type=click.Choice(["clinvar", "gwas", "lineage", "categories", "all"]))
+@click.argument("source", type=click.Choice(["clinvar", "gwas", "lineage", "categories", "inheritance", "all"]))
 def db_fetch(source):
     """Download public databases: ClinVar, the GWAS Catalog (+ trait categories), lineage trees."""
     from . import lineage
     from .sources import clinvar, gwas
+    if source in ("inheritance", "all"):
+        from .sources import hpo
+        click.echo("Fetching disease inheritance (Human Phenotype Ontology)", err=True)
+        n = hpo.fetch(store.connect())
+        click.secho(f"Imported inheritance for {n:,} diseases.", fg="green", err=True)
+        if source == "inheritance":
+            return
     if source == "categories":
         n = gwas.fetch_categories(store.connect())
         click.secho(f"Imported {n:,} GWAS trait categories.", fg="green", err=True)

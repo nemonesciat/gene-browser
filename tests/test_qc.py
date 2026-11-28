@@ -33,3 +33,8 @@ def test_sequencing_data_not_flagged():
 def test_one_in_formatting():
     assert qc.one_in(1e-6) == "about 1 in 1 million"
     assert qc.one_in(0.01) == "about 1 in 100"
+
+
+def test_homozygous_with_no_frequency_is_probable():
+    assert qc.assess(2, None).level == qc.PROBABLE
+    assert qc.assess(2, None, hemizygous=True).level == qc.POSSIBLE

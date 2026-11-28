@@ -30,6 +30,10 @@ labels about how strong that science is.
   (lactose, alcohol, caffeine, folate), drug response (CYP2C19, CYP2C9, VKORC1, SLCO1B1), health
   predispositions (Factor V Leiden, HFE, APOE*), physical traits, fitness, senses and the popular
   "personality genes" (honestly graded as speculative).
+- **Carrier status & risk**: every pathogenic ClinVar match is interpreted through the condition's
+  mode of inheritance (Human Phenotype Ontology): carrier, two copies, two variants in one gene,
+  dominant, single-X, mitochondrial, with call checks and a plain explanation. Risk variants show
+  relative odds for 0 / 1 / 2 copies from the median of published odds ratios.
 - **ClinVar**: variants in your file that NCBI's ClinVar lists as pathogenic, risk factors or
   drug-response markers, with review-star ratings and a prominent false-positive warning.
 - **GWAS Catalog**: thousands of genome-wide significant trait associations (chronotype,
@@ -80,6 +84,7 @@ Optional: download public databases (a one-off, a few hundred MB, stored in `~/.
 genebrowser db fetch clinvar          # NCBI ClinVar (public domain)
 genebrowser db fetch gwas             # NHGRI-EBI GWAS Catalog (+ trait categories)
 genebrowser db fetch lineage          # mtDNA + Y haplogroup trees (~3 MB)
+genebrowser db fetch inheritance      # disease inheritance modes (HPO, ~40 MB)
 genebrowser db pgs PGS000001          # any polygenic score by PGS Catalog ID
 genebrowser db status
 ```
@@ -124,6 +129,7 @@ Gene Browser's code is MIT licensed. Downloaded databases keep their own terms:
 | [GWAS Catalog](https://www.ebi.ac.uk/gwas/) (NHGRI-EBI) | EMBL-EBI terms of use; please cite |
 | [PGS Catalog](https://www.pgscatalog.org/) | Cite the score's publication and the catalog |
 | [PhyloTree 17](https://www.phylotree.org/) via [genepi/phylotree-rcrs-17](https://github.com/genepi/phylotree-rcrs-17) | MIT; cite van Oven & Kayser 2009 |
+| [Human Phenotype Ontology](https://hpo.jax.org/) annotations (inheritance) | Free with attribution |
 | ISOGG 2016 Y tree via [23andMe/yhaplo](https://github.com/23andMe/yhaplo) | Yhaplo software developed by 23andMe, Inc.; see its licence |
 | [1000 Genomes](https://www.internationalgenome.org/) phased haplotypes via [Ensembl](https://rest.ensembl.org/) (proxy SNPs) | Open data |
 
