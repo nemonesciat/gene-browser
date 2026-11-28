@@ -168,7 +168,7 @@ applyTheme();
 // ---------------------------------------------------------------------------
 const NAV = [
   ['', 'Overview'],
-  'Your DNA', ['traits', 'Traits'], ['explore', 'Trait explorer'], ['carrier', 'Carrier & risk'], ['genes', 'Genes'], ['genome', 'Genome map'], ['snp', 'SNP lookup'],
+  'Your DNA', ['traits', 'Traits'], ['explore', 'Trait explorer'], ['carrier', 'Carrier & risk'], ['pgx', 'Drug genes'], ['genes', 'Genes'], ['genome', 'Genome map'], ['snp', 'SNP lookup'],
   'Story & world', ['story', 'Human story'], ['origins', 'Origins & world map'], ['lineage', 'X, Y & mtDNA'],
   'Databases', ['clinvar', 'ClinVar'], ['gwas', 'GWAS associations'], ['pgs', 'Polygenic scores'], ['addtraits', 'Add traits'],
   null, ['about', 'About & data'],
@@ -1272,15 +1272,69 @@ async function viewStory() {
     <p class="muted">Natural selection left fingerprints in our DNA. These variants rose or fell with diet, climate and disease, which is why their frequencies differ so much around the world.
       Click a card to see it on the map.</p>
     <div class="cards">${(d.stories || []).map((st) => storyCard(st)).join('')}</div>
+    <h2 style="margin-top:1.6rem">Your archaic ancestry</h2>
+    <div id="archaic"><div class="spinner"></div></div>
+    <h2 style="margin-top:1.6rem">Recent natural selection</h2>
+    <div id="recentsel"><div class="spinner"></div></div>
     <h2 style="margin-top:1.6rem">Deep history timeline</h2>
     <div class="panel"><div class="evlist">${d.history.events.slice().sort((a, b) => b.start - a.start).map((ev) => `<div class="ev">
       <b>${esc(ev.title)}</b> <span class="faint">${fmtYears(ev.start)}–${fmtYears(ev.end)} years ago</span>${ev.debated ? ' <span class="debated">debated</span>' : ''}
       <a href="#/origins" data-maplayer="history" data-time="${ev.start}" style="margin-left:.4rem;font-size:.82rem">map</a>
       <div class="muted">${esc(ev.text)}</div><div class="faint" style="font-size:.78rem">${esc(ev.source)}</div></div>`).join('')}</div>
       <p class="faint" style="font-size:.8rem;margin-bottom:0">${esc(d.history.note)}</p></div>`;
+  api('/api/archaic').then((a) => { const el = $('#archaic'); if (el) el.innerHTML = archaicPanel(a); }).catch(() => {});
+  api('/api/selection').then((s) => { const el = $('#recentsel'); if (el) el.innerHTML = selectionPanel(s); }).catch(() => {});
   $$('[data-story]').forEach((c) => c.addEventListener('click', () => { ancState.layer = 'selection'; ancState.story = c.dataset.story; location.hash = '#/origins'; }));
   $$('[data-maplayer]').forEach((a) => a.addEventListener('click', () => {
     ancState.layer = a.dataset.maplayer; if (a.dataset.time) ancState.t = clamp(sliderFor(+a.dataset.time * 0.97), 0, 1000); }));
+}
+
+const ordinal = (n) => { const v = Math.round(n); const s = ['th', 'st', 'nd', 'rd'], m = v % 100; return v + (s[(m - 20) % 10] || s[m] || s[0]); };
+function archaicPanel(a) {
+  if (!a) return '<div class="empty">The archaic-allele panel isn\'t included in this build.</div>';
+  const n = a.results.N, dd = a.results.D;
+  const groups = Object.keys(a.group_names);
+  const row = (r, g) => { const x = r.groups[g]; return `<tr><td class="nw">${esc(a.group_names[g])}</td>
+    <td class="n">${fmt(x.expected)}</td><td><div class="pbar"><i style="left:${clamp(x.percentile, 1, 99)}%"></i></div></td>
+    <td class="n nw">${ordinal(x.percentile)}</td><td class="n nw">${x.approx_percent != null ? `~${x.approx_percent.toFixed(1)}%` : '–'}</td></tr>`; };
+  const table = (r, label) => `<div class="tablewrap"><table><thead><tr><th>Compared with typical</th><th class="n">Their average</th>
+    <th>Where your count sits</th><th class="n">Percentile</th><th class="n nw">Scaled share</th></tr></thead>
+    <tbody>${groups.map((g) => row(r, g)).join('')}</tbody></table></div>
+    <p class="faint" style="font-size:.8rem;margin:.4rem 0 0">You carry <b>${fmt(r.count)}</b> ${label} alleles at ${fmt(r.tested)} tag SNPs your chip tested
+    (${fmt(r.blocks)} segments). "Scaled share" = your count ÷ that group's average × its published average share.</p>`;
+  return `<div class="grid2">
+    <div class="panel"><h2>Neanderthal</h2>
+      <p class="muted" style="margin-top:0">Everyone whose ancestors left Africa carries roughly 1–2% Neanderthal DNA, from interbreeding about 47,000–60,000 years ago.
+      Africans carry a little too, through later back-migration. Compare yourself with the group closest to your origins.</p>
+      ${n ? table(n, 'Neanderthal-matching') : '<p class="muted">None of the tag SNPs are on your chip.</p>'}</div>
+    <div class="panel"><h2>Denisovan</h2>
+      <p class="muted" style="margin-top:0">Denisovans are known mostly from DNA. Their legacy is largest in Papua New Guinea and Australia (3–5%) and small
+      in mainland Asia and the Americas. Counts here are tiny and noisy outside those groups.</p>
+      ${dd ? table(dd, 'Denisovan-only') : '<p class="muted">None of the tag SNPs are on your chip.</p>'}</div></div>
+    ${a.carried_gwas.length ? `<div class="panel" style="margin-top:1rem"><h2>Archaic alleles you carry that appear in GWAS</h2>
+      <p class="muted" style="margin-top:0">An association at an archaic allele doesn't mean the archaic version causes it. Many are linked to nearby variants. Archaic
+      alleles touch skin, immunity, metabolism and more (e.g. Dannemann &amp; Kelso 2017; Wei et al. 2023).</p>
+      <div class="tablewrap"><table><thead><tr><th>SNP</th><th>Type</th><th class="n">Your copies</th><th>Associated with</th></tr></thead><tbody>
+      ${a.carried_gwas.slice(0, 25).map((c) => `<tr><td class="nw"><a href="#/snp/${esc(c.rsid)}">${esc(c.rsid)}</a></td><td class="nw">${c.kind === 'N' ? 'Neanderthal' : 'Denisovan'}</td>
+        <td class="n">${c.copies}</td><td>${esc(c.traits.join('; '))}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+    <p class="faint" style="font-size:.8rem">${esc(a.citation)} Linked tags are grouped by segment and treated as inherited together, so percentiles are deliberately conservative.
+    Your origins estimate on the Origins page tells you which comparison group fits best.</p>`;
+}
+function selectionPanel(s) {
+  if (!s.installed) return `<div class="empty"><p><b>Selection scores aren't installed.</b> They measure which alleles rose in frequency over the last
+    ~2,000–3,000 years in the ancestors of today's British population (Field et al. 2016, <i>Science</i>).</p>
+    <p>Download the SDS file from <a href="${esc(s.url)}" target="_blank" rel="noopener">Dryad</a> (CC0, ~90 MB), then run
+    <code class="cmd">genebrowser db import selection &lt;file&gt;</code> and reload.</p></div>`;
+  if (!s.signals.length) return '<div class="empty">None of the strongest signals are on your chip.</div>';
+  return `<div class="panel"><p class="muted" style="margin-top:0">The strongest signals of recent selection in Britain (one per 1 Mb region), from
+    Singleton Density Scores. A higher score means faster recent rise. Famous examples are lactase persistence and light pigmentation. Selection in one population's
+    recent past says nothing about whether an allele is good for you today.</p>
+    <div class="tablewrap"><table><thead><tr><th>SNP</th><th>Gene</th><th class="n">Score</th><th>Rising allele</th><th class="n">Its frequency now</th>
+    <th class="n">Your copies</th><th>GWAS traits here</th></tr></thead><tbody>
+    ${s.signals.map((x) => `<tr><td class="nw"><a href="#/snp/${esc(x.rsid)}">${esc(x.rsid)}</a></td><td class="nw">${x.gene ? `<i>${esc(x.gene)}</i>` : ''}</td>
+      <td class="n">${Math.abs(x.sds).toFixed(1)}</td><td class="mono">${esc(x.rising)}</td><td class="n">${x.rising_freq != null ? pct(x.rising_freq, 0) : ''}</td>
+      <td class="n">${x.copies}</td><td>${esc((x.traits || []).join('; '))}</td></tr>`).join('')}</tbody></table></div>
+    <p class="faint" style="font-size:.8rem;margin-bottom:0">Field et al. 2016, Science 354:760; data CC0 (Dryad doi:10.5061/dryad.kd58f).</p></div>`;
 }
 
 // ---- carrier status & risk ------------------------------------------------------------
@@ -1352,6 +1406,33 @@ async function viewCarrier() {
   $('#cfp').onchange = (e) => { carrierState.hideFP = e.target.checked; viewCarrier(); };
 }
 const carrierState = { hideFP: true };
+
+// ---- drug genes ------------------------------------------------------------------------
+async function viewPgx() {
+  const d = await api('/api/pgx');
+  const card = (g) => {
+    const dip = g.diplotypes && g.diplotypes.length ? g.diplotypes : [];
+    const head = g.status === 'no_data' ? 'Not tested by your chip'
+      : g.status === 'unexplained' ? 'Pattern doesn\'t match a known allele pair'
+      : g.phenotype || (g.phenotypes.length ? `One of: ${g.phenotypes.join(' / ')}` : 'No CPIC phenotype for this pair');
+    return `<div class="card">
+      <div class="top"><div class="t">${esc(g.gene)}</div>${dip.length === 1 ? `<span class="modetag mono nw">${esc(dip[0])}</span>` : ''}</div>
+      <div class="l">${esc(head)}</div>
+      ${dip.length > 1 ? `<div class="s">Possible allele pairs: <span class="mono">${esc(dip.slice(0, 6).join(', '))}${dip.length > 6 ? '…' : ''}</span></div>` : ''}
+      <div class="s">Affects: ${esc(g.drugs)}</div>
+      <div class="g">${g.tested.length} defining position${g.tested.length === 1 ? '' : 's'} tested · ${g.untested.length} not on your chip${g.assumes_untested_absent ? ' · assumes the untested variants are absent' : ''}</div></div>`;
+  };
+  content().innerHTML = `
+    <div class="pagehead"><div><h1>Drug genes</h1>
+      <div class="muted">Star-allele calls for genes with CPIC prescribing guidelines, from the positions your chip tested.</div></div></div>
+    <div class="notice" style="margin-bottom:1rem"><b>Never change a medicine because of this page.</b> Arrays miss many defining variants, can't see gene
+      deletions or duplications (important for CYP2D6, which is left out for that reason), and assume untested variants are absent. A clinical
+      pharmacogenomic test is the only basis for a prescribing decision. Talk to your doctor or pharmacist.</div>
+    ${!d.installed ? installHint('CPIC allele definitions', 'genebrowser db fetch pharmacogenes')
+      : `<div class="cards">${d.genes.map(card).join('')}</div>
+      <p class="faint" style="margin-top:1rem">Method: every pair of CPIC-defined alleles consistent with your genotypes is a candidate. Pairs needing the fewest
+      variants at untested positions are kept, and CPIC's diplotype table gives the phenotype. Data: CPIC database (cpicpgx.org), downloaded to your computer.</p>`}`;
+}
 
 
 // ---- add traits ------------------------------------------------------------------------
@@ -1529,10 +1610,17 @@ const strip = (z, wide = false) => {
 const defBlock = (d) => (d.definition ? `<div class="panel defpanel"><b>What this trait is.</b> ${esc(d.definition)}
   ${d.synonyms ? `<div class="faint" style="font-size:.82rem">Also called: ${esc(d.synonyms)}</div>` : ''}
   ${d.efo_id ? `<div class="faint" style="font-size:.8rem">Definition from the Experimental Factor Ontology (<a href="https://www.ebi.ac.uk/ols4/search?q=${encodeURIComponent(d.efo_id)}" target="_blank" rel="noreferrer">${esc(d.efo_id)}</a>).</div>` : ''}</div>` : '');
-const exploreState = { cat: 'all', q: '', sort: 'evidence', band: 'all' };
+const POP_SHORT = { EUR: 'EUR', EAS: 'EAS', AFR: 'AFR', SAS: 'SAS', AMR: 'AMR', MENA: 'MENA', MIX: 'mixed', OTHER: 'other', UNK: '?' };
+const studiedChip = (st) => {
+  const tot = Object.values(st || {}).reduce((a, b) => a + b, 0);
+  if (!tot) return '';
+  const top = Object.entries(st).sort((a, b) => b[1] - a[1]).slice(0, 2);
+  return `<span class="anc" data-tip="${esc(`<b>Where the associations were found</b>${Object.entries(st).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${POP_SHORT[k] || k}: ${v}`).join(' · ')}`)}">${top.map(([k, v]) => `${POP_SHORT[k] || k} ${Math.round((v / tot) * 100)}%`).join(' · ')}</span>`;
+};
+const exploreState = { cat: 'all', q: '', sort: 'evidence', band: 'all', pop: '' };
 
 async function viewExplore(params) {
-  const d = await api('/api/explore');
+  const d = await api(`/api/explore?pop=${encodeURIComponent(exploreState.pop)}`);
   if (d === null) {
     content().innerHTML = `<div class="pagehead"><div><h1>Trait explorer</h1></div></div>${installHint('The GWAS Catalog', 'genebrowser db fetch gwas')}`;
     return;
@@ -1542,6 +1630,9 @@ async function viewExplore(params) {
   content().innerHTML = `
     <div class="pagehead"><div><h1>Trait explorer</h1>
       <div class="muted">${fmt(d.items.length)} traits from the GWAS Catalog, each scored from the independent genetic signals found at markers on your chip.</div></div></div>
+    ${f.pop ? `<div class="notice" style="margin-bottom:1rem"><b>Using only ${esc((d.pop_names || {})[f.pop] || f.pop)} studies.</b>
+      Associations from studies where at least half the participants were in this group. Fewer traits qualify, but results transfer better if your origins
+      resemble that group. Studies of other groups are left out, not contradicted.</div>` : ''}
     <div class="notice" style="margin-bottom:1rem"><b>Exploratory: read the position, not a prediction.</b>
       For each trait, your number of trait-raising alleles is compared with an average person's, using allele frequencies from the original studies.
       Each locus counts equally (effect sizes aren't comparable across studies), one signal per region, autosomes only, and results are calibrated
@@ -1556,6 +1647,8 @@ async function viewExplore(params) {
       <label>Sort <select id="xsort">
         <option value="evidence">Most genetic signals</option><option value="high">Highest for you</option>
         <option value="low">Lowest for you</option><option value="az">A–Z</option></select></label>
+      <label>Evidence from <select id="xpop"><option value="">All studies</option>${Object.entries(d.pop_names || {}).map(([k, n]) =>
+        `<option value="${k}" ${f.pop === k ? 'selected' : ''}>${esc(n)} studies</option>`).join('')}</select></label>
       <label>Show <select id="xband"><option value="all">All results</option><option value="extreme">Only clearly higher or lower</option></select></label>
       <span class="faint" id="xn"></span>
     </div>
@@ -1574,11 +1667,11 @@ async function viewExplore(params) {
     const pages = Math.max(1, Math.ceil(list.length / per));
     page = Math.min(page, pages - 1);
     const shown = list.slice(page * per, page * per + per);
-    $('#xt').innerHTML = `<thead><tr><th>Trait</th><th class="n">Signals</th><th>Where you sit <span class="faint">(lower ← average → higher)</span></th><th>Reading</th></tr></thead><tbody>
+    $('#xt').innerHTML = `<thead><tr><th>Trait</th><th class="n">Signals</th><th>Where you sit <span class="faint">(lower ← average → higher)</span></th><th>Reading</th><th>Studied in</th></tr></thead><tbody>
       ${shown.map((it) => `<tr class="click" data-href="#/explore/${encodeURIComponent(it.trait)}">
         <td><div>${esc(it.trait)}</div>${it.definition ? `<div class="def">${esc(it.definition.length > 150 ? it.definition.slice(0, 147) + '…' : it.definition)}</div>` : ''}<div class="faint" style="font-size:.76rem">${esc(it.category)}</div></td>
-        <td class="n">${fmt(it.loci)}</td><td>${strip(it.z)}</td><td class="band band-${it.band.replace(' ', '-')}">${BAND_TEXT[it.band]}</td></tr>`).join('')
-        || '<tr><td colspan="4" class="faint">No traits match.</td></tr>'}</tbody>`;
+        <td class="n">${fmt(it.loci)}</td><td>${strip(it.z)}</td><td class="band band-${it.band.replace(' ', '-')}">${BAND_TEXT[it.band]}</td><td>${studiedChip(it.studied)}</td></tr>`).join('')
+        || '<tr><td colspan="5" class="faint">No traits match.</td></tr>'}</tbody>`;
     $('#xpager').innerHTML = pages > 1 ? `<span class="faint">Page ${page + 1} of ${pages}</span>
       <button class="btn small" id="xprev" ${page === 0 ? 'disabled' : ''}>Previous</button><button class="btn small" id="xnext" ${page >= pages - 1 ? 'disabled' : ''}>Next</button>` : '';
     const pv = $('#xprev'), nx = $('#xnext');
@@ -1589,6 +1682,7 @@ async function viewExplore(params) {
   $('#xq').addEventListener('input', debounce((e) => { f.q = e.target.value; page = 0; draw(); }, 120));
   $('#xsort').onchange = (e) => { f.sort = e.target.value; page = 0; draw(); };
   $('#xband').onchange = (e) => { f.band = e.target.value; page = 0; draw(); };
+  $('#xpop').onchange = (e) => { f.pop = e.target.value; content().innerHTML = '<div class="spinner"></div>'; viewExplore(new URLSearchParams()); };
   draw();
 }
 
@@ -1608,12 +1702,12 @@ async function viewExploreTrait(name) {
       <p class="muted" style="margin:.8rem 0 0">Based on ${fmt(d.loci)} independent signals. Each "trait-raising" allele is the one the studies found to raise the measured value
         or the risk. "Higher" is not better or worse; it depends on the trait. Exploratory only.</p>
     </div>
-    <div class="panel" style="margin-top:1rem;padding:0;overflow:auto"><table class="data"><thead><tr><th>SNP</th><th>Gene</th><th>Location</th><th>Your genotype</th><th>Trait-raising copies</th><th class="n">Raising allele frequency</th><th class="n">p</th></tr></thead><tbody>
+    <div class="panel" style="margin-top:1rem;padding:0;overflow:auto"><table class="data"><thead><tr><th>SNP</th><th>Gene</th><th>Location</th><th>Your genotype</th><th>Trait-raising copies</th><th class="n">Raising allele frequency</th><th class="n">p</th><th>Study population</th></tr></thead><tbody>
       ${d.snps.map((s) => `<tr><td><a class="mono" href="#/snp/${esc(s.rsid)}">${esc(s.rsid)}</a></td><td>${esc(s.gene || '')}</td>
         <td class="num"><a href="#/chromosome/${esc(s.chrom)}/${Math.max(0, s.pos - 250000)}-${s.pos + 250000}">chr${esc(s.chrom)}:${fmt(s.pos)}</a></td>
         <td class="mono">${esc(s.genotype)}</td>
         <td><span class="copies">${[0, 1].map((i) => `<span class="bead${i < s.raising_allele_copies ? ' on' : ''}">${i < s.raising_allele_copies ? '+' : '·'}</span>`).join('')}<span class="faint">${s.raising_allele_copies} of 2</span></span></td>
-        <td class="n">${pct(s.freq, 0)}</td><td class="n">${sci(s.p)}</td></tr>`).join('')}</tbody></table></div>
+        <td class="n">${pct(s.freq, 0)}</td><td class="n">${sci(s.p)}</td><td>${esc(POP_SHORT[s.study_group] || s.study_group || '')}</td></tr>`).join('')}</tbody></table></div>
     <p class="faint" style="margin-top:.8rem">All studies for this trait: <a href="#/gwas/${encodeURIComponent(d.trait)}">GWAS associations →</a></p>`;
 }
 
@@ -1882,6 +1976,7 @@ async function route() {
     else if (page === 'story') await viewStory();
     else if (page === 'origins') await viewOrigins();
     else if (page === 'carrier') await viewCarrier();
+    else if (page === 'pgx') await viewPgx();
     else if (page === 'explore') await (parts[1] ? viewExploreTrait(parts[1]) : viewExplore(params));
     else if (page === 'genes') await viewGenes();
     else if (page === 'lineage') await viewLineage();

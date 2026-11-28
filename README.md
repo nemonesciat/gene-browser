@@ -30,6 +30,11 @@ labels about how strong that science is.
 - **Trait explorer**: every GWAS Catalog trait with at least 5 independent signals on your chip
   (about 1,500 traits on a typical AncestryDNA file), grouped into categories, with where you sit
   relative to an average person. Clearly labelled exploratory and calibrated across traits.
+  Each trait shows **which populations the studies were done in**. You can score using only
+  European, East Asian, African, South Asian, Latin American or Middle Eastern studies.
+- **Drug genes**: star-allele calls (e.g. CYP2C19 \*1/\*2) and metabolizer phenotypes for 12 genes
+  with CPIC prescribing guidelines, made from CPIC's own allele definitions. Every call lists
+  what your chip didn't test. For curiosity, never for prescribing.
 - **50+ curated traits** with an **evidence grade (A–D)** on every result, covering metabolism
   (lactose, alcohol, caffeine, folate), drug response (CYP2C19, CYP2C9, VKORC1, SLCO1B1), health
   predispositions (Factor V Leiden, HFE, APOE*), physical traits, fitness, senses and the popular
@@ -49,6 +54,10 @@ labels about how strong that science is.
   selection stories (lactase, EDAR, Duffy, sickle cell, APOL1, ...) checked against population
   data; and a cited deep-history timeline. On the map, a **time slider** grows your lineages, shows
   migrations and farming origins, and brings back the Ice Age ice sheets.
+  **Archaic ancestry**: how many Neanderthal- and Denisovan-matching alleles you carry at tag
+  SNPs in introgressed segments, as a percentile against each continental group, and which of
+  them appear in GWAS. **Recent selection** (optional): the strongest signals of the last
+  ~2,000–3,000 years (Singleton Density Scores) and your copies of each rising allele.
 - **Genetic origins & world map**: a continental origins estimate and closest reference populations
   (supervised admixture against the 26 1000 Genomes populations, with bootstrap ranges and
   clearly stated gaps in the reference set); an interactive world map showing your reference
@@ -102,6 +111,7 @@ genebrowser db fetch gwas             # NHGRI-EBI GWAS Catalog (+ trait categori
 genebrowser db fetch lineage          # mtDNA + Y haplogroup trees (~3 MB)
 genebrowser db fetch inheritance      # disease inheritance modes (HPO, ~40 MB)
 genebrowser db fetch descriptions     # plain-language trait definitions (EFO, ~90 MB download)
+genebrowser db fetch pharmacogenes    # CPIC star-allele definitions for the Drug genes page
 genebrowser db pgs PGS000001          # any polygenic score by PGS Catalog ID
 genebrowser db status
 ```
@@ -116,6 +126,10 @@ genebrowser traits                    # list curated traits with evidence tiers
 
 If a download URL has moved, fetch the file manually and use
 `genebrowser db import clinvar|gwas|pgs <file>`.
+
+Recent-selection scores have to be downloaded by hand (Dryad blocks scripts): get the SDS file
+from [Field et al. 2016 on Dryad](https://doi.org/10.5061/dryad.kd58f) (CC0), then run
+`genebrowser db import selection <file>`.
 
 ## Supported files
 
@@ -151,6 +165,9 @@ Gene Browser's code is MIT licensed. Downloaded databases keep their own terms:
 | [Human Phenotype Ontology](https://hpo.jax.org/) annotations (inheritance) | Free with attribution |
 | [YFull](https://www.yfull.com/) YTree / MTree branch ages | CC BY 4.0 |
 | ISOGG 2016 Y tree via [23andMe/yhaplo](https://github.com/23andMe/yhaplo) | Yhaplo software developed by 23andMe, Inc.; see its licence |
+| [CPIC](https://cpicpgx.org/) allele definitions and diplotype phenotypes | Downloaded on demand, not bundled; see CPIC's terms |
+| Sprime introgressed segments, [Browning et al. 2018](https://doi.org/10.17632/y7hyt83vxr.1) (archaic panel) | CC BY 4.0 |
+| Singleton Density Scores, [Field et al. 2016](https://doi.org/10.5061/dryad.kd58f) (optional) | CC0 |
 | [1000 Genomes](https://www.internationalgenome.org/) phased haplotypes via [Ensembl](https://rest.ensembl.org/) (proxy SNPs) | Open data |
 
 Not included on purpose: SNPedia (non-commercial licence) and PharmGKB (requires accepting a
@@ -164,6 +181,8 @@ licence). Importers for them may come later as opt-in plugins.
 - VCF input (whole-genome / exome files)
 - Imputation guide for better polygenic-score coverage
 - Opt-in importers for PharmGKB clinical annotations
+- HIrisPlex-S eye, hair and skin colour prediction, once the published model parameters can be
+  verified from an open source
 - More curated traits (contributions welcome, see [CONTRIBUTING.md](CONTRIBUTING.md))
 
 ## Contributing

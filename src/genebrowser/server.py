@@ -26,6 +26,7 @@ from . import (
     ancestry,
     community,
     curated,
+    gwas_scores,
     history,
     lineage,
     lineage_ages,
@@ -345,27 +346,79 @@ class Session:
                 return cats[part]
         return "Other trait"
 
-    def explore(self) -> dict | None:
-        scores = self.analysis.trait_scores
-        if scores is None:
+    def pub_groups(self) -> dict[str, dict[str, float]]:
+        """Share of each publication's participants in each population group."""
+        if getattr(self, "_pubgroups", None) is None:
+            self._pubgroups = {}
+            if store.db_path().exists():
+                con = store.connect()
+                totals: dict[str, dict[str, float]] = {}
+                for pub, anc, n in con.execute("SELECT pubmed, ancestry, n FROM study_ancestry"):
+                    g = _ancestry_group(anc)
+                    totals.setdefault(pub, {}).setdefault(g, 0.0)
+                    totals[pub][g] += n
+                con.close()
+                for pub, d in totals.items():
+                    tot = sum(d.values()) or 1
+                    self._pubgroups[pub] = {g: v / tot for g, v in d.items()}
+        return self._pubgroups
+
+    def study_group(self, pubmed: str) -> str:
+        shares = self.pub_groups().get(pubmed or "")
+        if not shares:
+            return "UNK"
+        g, v = max(shares.items(), key=lambda kv: kv[1])
+        return g if v >= 0.5 else "MIX"
+
+    def explore(self, pop: str = "") -> dict | None:
+        if self.analysis.trait_scores is None:
             return None
+        pop = pop.upper()
+        if pop and pop in POP_GROUPS:
+            cache = getattr(self, "_explore_pop", {})
+            if pop not in cache:
+                import copy
+                groups = []
+                for grp in self.analysis.gwas or []:
+                    hits = [h for h in grp.hits if self.study_group(h["pubmed"]) == pop]
+                    if hits:
+                        g2 = copy.copy(grp)
+                        g2.hits = hits
+                        groups.append(g2)
+                cache[pop] = gwas_scores.score_all(groups, self.genome)
+                self._explore_pop = cache
+            scores, inflation = cache[pop]
+        else:
+            scores, inflation = self.analysis.trait_scores, self.analysis.score_inflation
         items = []
+        studied_by_trait = {}
+        for grp in self.analysis.gwas or []:
+            c: dict[str, int] = {}
+            for h in grp.hits:
+                g = self.study_group(h["pubmed"])
+                c[g] = c.get(g, 0) + 1
+            studied_by_trait[grp.trait] = c
         for sc in scores:
             info = self.describe(sc.trait)
             items.append({"trait": sc.trait, "category": self._category(sc.trait), "loci": sc.loci,
                           "z": sc.z, "percentile": sc.percentile, "band": sc.band,
                           "raising": sc.raising_alleles, "expected": sc.expected,
-                          "definition": info["definition"] if info else None})
+                          "definition": info["definition"] if info else None,
+                          "studied": studied_by_trait.get(sc.trait, {})})
         counts: dict[str, int] = defaultdict(int)
         for it in items:
             counts[it["category"]] += 1
-        return {"inflation": self.analysis.score_inflation, "items": items,
+        return {"inflation": inflation, "items": items, "pop": pop if pop in POP_GROUPS else "",
+                "pop_names": POP_GROUPS,
                 "categories": sorted(counts.items(), key=lambda kv: -kv[1])}
 
     def explore_trait(self, name: str) -> dict | None:
         for sc in self.analysis.trait_scores or []:
             if sc.trait == name:
                 info = self.describe(sc.trait)
+                pubs = {h["rsid"]: h["pubmed"] for h in next((g.hits for g in self.analysis.gwas or [] if g.trait == name), [])}
+                for snp in sc.snps:
+                    snp["study_group"] = self.study_group(pubs.get(snp["rsid"], ""))
                 return {"trait": sc.trait, "category": self._category(sc.trait), "loci": sc.loci,
                         "definition": info["definition"] if info else None,
                         "efo_id": info["efo_id"] if info else None,
@@ -454,6 +507,34 @@ class Session:
                 except Exception as e:  # noqa: BLE001 - report instead of hanging the page
                     return {"error": f"Could not build the human story view: {e}"}
             return self._story
+
+    def archaic_view(self) -> dict | None:
+        from . import archaic
+        if getattr(self, "_archaic", None) is None:
+            gw: dict[str, list[str]] = {}
+            p = archaic.panel()
+            if p and store.db_path().exists():
+                con = store.connect()
+                store.load_user_rsids(con, (r[0] for r in p["sites"] if r[0] in self.genome))
+                for rs, tr in con.execute("SELECT DISTINCT g.rsid, g.trait FROM gwas g JOIN temp.user_rsids u ON u.rsid = g.rsid"):
+                    gw.setdefault(rs, []).append(tr)
+                con.close()
+            self._archaic = archaic.compute(self.genome, gw) or {}
+        return self._archaic or None
+
+    def selection_view(self) -> dict:
+        from .sources import selection
+        if not store.db_path().exists():
+            return {"installed": False, "url": selection.URL}
+        con = store.connect()
+        try:
+            if not selection.installed(con):
+                return {"installed": False, "url": selection.URL}
+            if getattr(self, "_selection", None) is None:
+                self._selection = selection.signals(con, self.genome)
+            return {"installed": True, "url": selection.URL, "signals": self._selection}
+        finally:
+            con.close()
 
     def _build_story(self) -> dict:
         lin = self.lineage()
@@ -717,12 +798,21 @@ def make_handler(app: App, port_ref: list[int]):
                     "male": s.genome.stats()["inferred_chromosomal_sex"].startswith("XY"),
                 })
             if path == "/api/explore":
-                return self._json(s.explore())
+                return self._json(s.explore(q.get("pop", "")))
             if path == "/api/explore/trait":
                 r = s.explore_trait(q.get("name", ""))
                 return self._json(r) if r else self._error(404, "Trait not scored")
             if path == "/api/lineage":
                 return self._json(s.lineage())
+            if path == "/api/archaic":
+                return self._json(s.archaic_view())
+            if path == "/api/selection":
+                return self._json(s.selection_view())
+            if path == "/api/pgx":
+                from . import pgx
+                if getattr(s, "_pgx", None) is None and pgx.available():
+                    s._pgx = pgx.call_all(s.genome)
+                return self._json({"installed": pgx.available(), "genes": getattr(s, "_pgx", None) or []})
             if path == "/api/pgs":
                 return self._json(None if s.analysis.pgs is None else
                                   [{**asdict(p), "coverage": p.coverage} for p in s.analysis.pgs])
@@ -822,6 +912,29 @@ def make_handler(app: App, port_ref: list[int]):
             return self._error(404, "Unknown endpoint")
 
     return Handler
+
+
+POP_GROUPS = {"EUR": "European", "EAS": "East Asian", "AFR": "African & African-diaspora",
+              "SAS": "South Asian", "AMR": "Hispanic / Latin American & Native American",
+              "MENA": "Middle Eastern & North African"}
+
+
+def _ancestry_group(label: str) -> str:
+    """GWAS Catalog 'broad ancestral category' -> coarse group."""
+    s = (label or "").lower()
+    if "european" in s and "middle" not in s:
+        return "EUR"
+    if "east asian" in s or "south east asian" in s or s == "asian unspecified":
+        return "EAS"
+    if "african" in s and "north african" not in s:
+        return "AFR"
+    if "south asian" in s:
+        return "SAS"
+    if "hispanic" in s or "latin american" in s or "native american" in s:
+        return "AMR"
+    if "middle east" in s or "north african" in s or "persian" in s:
+        return "MENA"
+    return "OTHER"
 
 
 def _generated_description(trait: str) -> dict | None:

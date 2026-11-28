@@ -127,11 +127,21 @@ def db_status():
 
 @db.command("fetch")
 @click.argument("source", type=click.Choice(["clinvar", "gwas", "lineage", "categories", "inheritance",
-                                            "descriptions", "all"]))
+                                            "descriptions", "pharmacogenes", "all"]))
 def db_fetch(source):
     """Download public databases: ClinVar, the GWAS Catalog (+ trait categories), lineage trees."""
     from . import lineage
     from .sources import clinvar, gwas
+    if source in ("pharmacogenes", "all"):
+        from . import pgx
+        click.echo("Fetching CPIC star-allele definitions (api.cpicpgx.org)", err=True)
+        try:
+            n = pgx.fetch()
+        except Exception as e:
+            raise click.ClickException(f"CPIC download failed ({e})") from e
+        click.secho(f"Installed allele definitions for {n} pharmacogenes.", fg="green", err=True)
+        if source == "pharmacogenes":
+            return
     if source in ("inheritance", "all"):
         from .sources import hpo
         click.echo("Fetching disease inheritance (Human Phenotype Ontology)", err=True)
@@ -173,10 +183,21 @@ def db_fetch(source):
 
 
 @db.command("import")
-@click.argument("source", type=click.Choice(["clinvar", "gwas", "pgs"]))
+@click.argument("source", type=click.Choice(["clinvar", "gwas", "pgs", "selection"]))
 @click.argument("path", type=click.Path(exists=True, dir_okay=False, path_type=Path))
 def db_import(source, path):
-    """Import a database file you downloaded yourself."""
+    """Import a database file you downloaded yourself.
+
+    selection: the Singleton Density Score file from Field et al. 2016 (https://doi.org/10.5061/dryad.kd58f).
+    """
+    if source == "selection":
+        from .sources import selection
+        try:
+            n = selection.import_file(path, store.connect())
+        except ValueError as e:
+            raise click.ClickException(str(e)) from e
+        click.secho(f"Imported {n:,} selection signals (|SDS| >= {selection.MIN_ABS}).", fg="green", err=True)
+        return
     from .sources import clinvar, gwas, pgs
     con = store.connect()
     if source == "pgs":

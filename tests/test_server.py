@@ -116,3 +116,12 @@ def test_story_endpoint(server):
     d = call(base, "/api/story")
     assert {"timelines", "relatives", "history", "stories"} <= set(d)
     assert len(d["history"]["events"]) >= 15 and len(d["stories"]) >= 8
+
+
+def test_ancestry_group_mapping():
+    from genebrowser.server import _ancestry_group as g
+    assert g("European") == "EUR" and g("East Asian") == "EAS" and g("South East Asian") == "EAS"
+    assert g("African American or Afro-Caribbean") == "AFR" and g("Sub-Saharan African") == "AFR"
+    assert g("Hispanic or Latin American") == "AMR" and g("Native American") == "AMR"
+    assert g("Greater Middle Eastern (Middle Eastern") == "MENA" and g("North African or Persian)") == "MENA"
+    assert g("NR") == "OTHER"
