@@ -37,9 +37,13 @@ FILES = {
     "isogg.omit.branch.conflict.txt": YHAPLO + "variants/isogg.omit.branch.conflict.txt",
     "isogg.multiallelic.txt": YHAPLO + "variants/isogg.multiallelic.txt",
     "ytree.nwk": YHAPLO + "tree/y.tree.primary.2016.01.04.nwk",
+    # Branch ages (CC BY 4.0) for timelines and "your place in the human tree"
+    "yfull_ytree.json": "https://raw.githubusercontent.com/YFullTeam/YTree/master/current_tree.json",
+    "yfull_mtree.json": "https://raw.githubusercontent.com/YFullTeam/MTree/master/mtree/current_mtree.json",
 }
 LICENSE = ("PhyloTree 17 (van Oven & Kayser 2009) via genepi/phylotree-rcrs-17, MIT; "
-           "ISOGG 2016 Y tree via 23andMe yhaplo (Yhaplo software developed by 23andMe, Inc.)")
+           "ISOGG 2016 Y tree via 23andMe yhaplo (Yhaplo software developed by 23andMe, Inc.); "
+           "branch ages from YFull YTree / MTree, CC BY 4.0")
 
 
 def data_dir() -> Path:
@@ -61,6 +65,8 @@ def fetch() -> int:
     con.close()
     _mt_tree.cache_clear()
     _y_index.cache_clear()
+    from . import lineage_ages
+    lineage_ages._index.cache_clear()
     return len(FILES)
 
 

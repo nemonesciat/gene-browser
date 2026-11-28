@@ -43,6 +43,12 @@ labels about how strong that science is.
 - **GWAS Catalog**: thousands of genome-wide significant trait associations (chronotype,
   self-reported tiredness, neuroticism, coffee intake, height, ...), searchable.
 - **Polygenic scores** from the PGS Catalog, with coverage and an approximate percentile.
+- **Human story**: your maternal and paternal lines as dated paths from mitochondrial "Eve" and
+  Y-chromosomal "Adam" to your branches (YFull branch ages, literature ranges for undated deep
+  nodes, honestly marked); when your lines last met every other major branch of humanity; natural
+  selection stories (lactase, EDAR, Duffy, sickle cell, APOL1, ...) checked against population
+  data; and a cited deep-history timeline. On the map, a **time slider** grows your lineages, shows
+  migrations and farming origins, and brings back the Ice Age ice sheets.
 - **Genetic origins & world map**: a continental origins estimate and closest reference populations
   (supervised admixture against the 26 1000 Genomes populations, with bootstrap ranges and
   clearly stated gaps in the reference set); an interactive world map showing your reference
@@ -141,6 +147,7 @@ Gene Browser's code is MIT licensed. Downloaded databases keep their own terms:
 | [PhyloTree 17](https://www.phylotree.org/) via [genepi/phylotree-rcrs-17](https://github.com/genepi/phylotree-rcrs-17) | MIT; cite van Oven & Kayser 2009 |
 | [Natural Earth](https://www.naturalearthdata.com/) country outlines (map) | Public domain |
 | [Human Phenotype Ontology](https://hpo.jax.org/) annotations (inheritance) | Free with attribution |
+| [YFull](https://www.yfull.com/) YTree / MTree branch ages | CC BY 4.0 |
 | ISOGG 2016 Y tree via [23andMe/yhaplo](https://github.com/23andMe/yhaplo) | Yhaplo software developed by 23andMe, Inc.; see its licence |
 | [1000 Genomes](https://www.internationalgenome.org/) phased haplotypes via [Ensembl](https://rest.ensembl.org/) (proxy SNPs) | Open data |
 

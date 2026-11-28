@@ -25,7 +25,9 @@ from . import (
     ancestry,
     community,
     curated,
+    history,
     lineage,
+    lineage_ages,
     lineage_geo,
     lineage_info,
     qc,
@@ -82,7 +84,8 @@ class Session:
         self._index()
         # The origins estimate takes several seconds; start it now so the page is ready.
         self._origins_lock = threading.Lock()
-        threading.Thread(target=self.ancestry_view, daemon=True).start()
+        self._story_lock = threading.Lock()
+        threading.Thread(target=lambda: (self.ancestry_view(), self.story_view()), daemon=True).start()
 
     # -- indexes ------------------------------------------------------------------
 
@@ -393,6 +396,43 @@ class Session:
                     return {"error": f"Could not compute genetic origins: {e}"}
             return self._ancestry
 
+    def story_view(self) -> dict:
+        """Lineage timelines with ages, shared ancestry, history and selection stories (cached)."""
+        with self._story_lock:
+            if getattr(self, "_story", None) is None:
+                try:
+                    self._story = self._build_story()
+                except Exception as e:  # noqa: BLE001 - report instead of hanging the page
+                    return {"error": f"Could not build the human story view: {e}"}
+            return self._story
+
+    def _build_story(self) -> dict:
+        lin = self.lineage()
+        timelines, relatives = {}, {}
+        for kind in ("mt", "y"):
+            call = lin.get(kind)
+            if call and call.get("status") == "ok":
+                timelines[kind] = lineage_ages.timeline(kind, call)
+                relatives[kind] = lineage_ages.relatives(kind, call)
+        panel = ancestry.panel() or {}
+        pops = panel.get("pops", [])
+        freq_rows = {r[0]: r for r in panel.get("curated", [])}
+        stories = []
+        for st in history.SELECTION:
+            row = freq_rows.get(st["rsid"])
+            if not row:
+                continue
+            _rs, _chrom, _pos, ref, alt, freqs = row
+            if st["allele"] not in (ref, alt):
+                continue
+            f = {p: (v if st["allele"] == alt else round(1 - v, 4)) for p, v in zip(pops, freqs)}
+            c = self.genome.get(st["rsid"])
+            stories.append({**st, "freqs": f, "genotype": c.alleles if c and c.alleles else None,
+                            "your_copies": c.alleles.count(st["allele"]) if c and c.is_snv else None})
+        return {"timelines": timelines, "relatives": relatives, "history": history.dataset(),
+                "stories": stories, "ages_installed": lineage_ages.available(),
+                "lineage_installed": lineage.available()}
+
     def _build_origins(self) -> dict:
         g = self.genome
         est = ancestry.estimate(g)
@@ -609,6 +649,9 @@ def make_handler(app: App, port_ref: list[int]):
                     return self._error(502, f"PGS Catalog search failed: {e}")
             if path == "/api/gwas/suggest":
                 return self._json(s.gwas_suggest(q.get("q", "")))
+            if path == "/api/story":
+                view = s.story_view()
+                return self._error(500, view["error"]) if "error" in view else self._json(view)
             if path == "/api/origins":
                 view = s.ancestry_view()
                 return self._error(500, view["error"]) if "error" in view else self._json(view)

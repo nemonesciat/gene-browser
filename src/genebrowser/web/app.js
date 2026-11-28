@@ -167,7 +167,7 @@ applyTheme();
 // shell
 // ---------------------------------------------------------------------------
 const NAV = [
-  ['', 'Overview'], ['genome', 'Genome map'], ['traits', 'Traits'], ['addtraits', 'Add traits'], ['explore', 'Trait explorer'], ['carrier', 'Carrier & risk'], ['genes', 'Genes'], ['origins', 'Origins & world map'], ['lineage', 'X, Y & mtDNA'], ['snp', 'SNP lookup'],
+  ['', 'Overview'], ['genome', 'Genome map'], ['traits', 'Traits'], ['addtraits', 'Add traits'], ['explore', 'Trait explorer'], ['carrier', 'Carrier & risk'], ['genes', 'Genes'], ['story', 'Human story'], ['origins', 'Origins & world map'], ['lineage', 'X, Y & mtDNA'], ['snp', 'SNP lookup'],
   null, ['clinvar', 'ClinVar'], ['gwas', 'GWAS associations'], ['pgs', 'Polygenic scores'], null, ['about', 'About & data'],
 ];
 
@@ -846,10 +846,11 @@ function equalEarth(lon, lat) {
   const y = t * (A1 + A2 * t2 + t6 * (A3 + A4 * t2));
   return [x, y];
 }
-const ancState = { layer: 'origins', variant: null, mt: true, y: true };
+const ancState = { layer: 'origins', variant: null, mt: true, y: true, t: 600, story: null };
 
 async function viewOrigins() {
-  const [d, w] = await Promise.all([api('/api/origins'), world()]);
+  const [d, w, story] = await Promise.all([api('/api/origins'), world(), api('/api/story').catch(() => null)]);
+  d.story = story;
   const est = d.estimate;
   const ok = est && est.status === 'ok';
   const carried = d.variants.filter((v) => v.your_copies);
@@ -886,15 +887,21 @@ async function viewOrigins() {
     <div class="panel" style="margin-top:1rem">
       <div class="maptools">
         <div class="seg" role="tablist">
-          ${[['origins', 'Your origins'], ['variant', 'A variant around the world'], ['studies', 'Where GWAS participants came from']]
+          ${[['origins', 'Your origins'], ['history', 'Human history'], ['selection', 'Selection stories'], ['variant', 'A variant around the world'], ['studies', 'Where GWAS participants came from']]
             .map(([k, n]) => `<button class="${ancState.layer === k ? 'on' : ''}" data-layer="${k}">${n}</button>`).join('')}</div>
         ${d.paths.mt ? `<label><input type="checkbox" id="lmt" ${ancState.mt ? 'checked' : ''}> Maternal line (${esc(d.paths.mt.haplogroup)})</label>` : ''}
         ${d.paths.y ? `<label><input type="checkbox" id="ly" ${ancState.y ? 'checked' : ''}> Paternal line (${esc(d.paths.y.haplogroup)})</label>` : ''}
+        <select id="ssel" style="${ancState.layer === 'selection' ? '' : 'display:none'}">${(story && story.stories || []).map((s2) =>
+          `<option value="${esc(s2.rsid)}" ${s2.rsid === ancState.story ? 'selected' : ''}>${esc(s2.title)}</option>`).join('')}</select>
         <select id="vsel" style="${ancState.layer === 'variant' ? '' : 'display:none'}">${d.variants.map((v) =>
           `<option value="${esc(v.rsid)}" ${v.rsid === ancState.variant ? 'selected' : ''}>${esc(v.title)}${v.your_copies ? ' (you carry it)' : ''}</option>`).join('')}</select>
       </div>
+      <div id="timebar" style="${ancState.layer === 'history' ? '' : 'display:none'}">
+        <input type="range" id="tslider" min="0" max="1000" value="${ancState.t}" aria-label="Years ago">
+        <div class="timelabel"><span>300,000 years ago</span><b id="tval"></b><span>today</span></div></div>
       <div id="maplegend"></div>
       <div class="chart" id="map"></div>
+      <div id="mapside"></div>
       <p class="faint" style="font-size:.8rem;margin:.4rem 0 0" id="mapnote"></p>
     </div>
     <div class="grid2" style="margin-top:1rem">
@@ -913,7 +920,11 @@ async function viewOrigins() {
   const redraw = () => drawMap($('#map'), w, d);
   $$('.seg button').forEach((b) => b.addEventListener('click', () => {
     ancState.layer = b.dataset.layer; $$('.seg button').forEach((x) => x.classList.toggle('on', x === b));
-    $('#vsel').style.display = ancState.layer === 'variant' ? '' : 'none'; redraw(); }));
+    $('#vsel').style.display = ancState.layer === 'variant' ? '' : 'none';
+    $('#ssel').style.display = ancState.layer === 'selection' ? '' : 'none';
+    $('#timebar').style.display = ancState.layer === 'history' ? '' : 'none'; redraw(); }));
+  $('#ssel').onchange = (e) => { ancState.story = e.target.value; redraw(); };
+  $('#tslider').addEventListener('input', (e) => { ancState.t = +e.target.value; redraw(); });
   if ($('#lmt')) $('#lmt').onchange = (e) => { ancState.mt = e.target.checked; redraw(); };
   if ($('#ly')) $('#ly').onchange = (e) => { ancState.y = e.target.checked; redraw(); };
   $('#vsel').onchange = (e) => { ancState.variant = e.target.value; redraw(); };
@@ -997,6 +1008,56 @@ function drawMap(el, w, d) {
       $('#mapnote').textContent = `${v.title}: frequency of the ${v.allele} allele (${v.rsid}) in each 1000 Genomes population. Numbers are percent. ${v.your_copies == null ? '' : `You carry ${v.your_copies} cop${v.your_copies === 1 ? 'y' : 'ies'}.`}`;
     }
     legendItems.push({ label: 'Circle area = allele frequency', color: 'var(--series-1)' });
+  } else if (ancState.layer === 'selection' && d.story) {
+    const st2 = d.story.stories.find((x) => x.rsid === ancState.story) || d.story.stories[0];
+    if (st2) {
+      ancState.story = st2.rsid;
+      d.sites.forEach((site) => {
+        const f = st2.freqs[site.code] || 0; const [x, y] = P(site.lon, site.lat);
+        s += `<circle cx="${x}" cy="${y}" r="${2 + Math.sqrt(f) * 22}" fill="var(--series-3)" fill-opacity=".75" stroke="var(--surface-1)" stroke-width="1.5"
+          data-tip="${esc(`<b>${esc(site.name)}</b>${esc(st2.gene)} ${esc(st2.allele)}: ${pct(f, 1)}`)}"/>`;
+        if (f >= 0.15) s += `<text x="${x}" y="${y + 3.5}" text-anchor="middle" class="maplabel">${Math.round(f * 100)}</text>`;
+      });
+      $('#mapnote').textContent = `${st2.title} (${st2.gene}): frequency of the adaptive allele in each population (percent).`;
+      $('#mapside').innerHTML = storyCard(st2, true);
+    }
+    legendItems.push({ label: 'Circle area = frequency of the adaptive allele', color: 'var(--series-3)' });
+  } else if (ancState.layer === 'history' && d.story) {
+    const t = yearsAt(ancState.t);
+    $('#tval').textContent = `${fmtYears(t)} years ago`;
+    const H2 = d.story.history;
+    if (t <= 26000 && t >= 15000) {
+      H2.ice.forEach((ice) => {
+        const dp = ice.ring.map(([lon, lat], i) => { const [x, y] = P(lon, lat); return (i ? 'L' : 'M') + x.toFixed(1) + ',' + y.toFixed(1); }).join('') + 'Z';
+        s += `<path d="${dp}" fill="var(--seq-1)" fill-opacity=".55" stroke="var(--seq-3)" stroke-dasharray="3 3" data-tip="${esc(`<b>${esc(ice.name)}</b>Approximate extent at the Last Glacial Maximum`)}"/>`;
+      });
+    }
+    const active = [];
+    H2.events.forEach((ev) => {
+      if (ev.start < t) return; // hasn't happened yet
+      const on = ev.end <= t;   // ongoing at this moment
+      if (on) active.push(ev);
+      const col = on ? 'var(--series-2)' : 'var(--text-muted)';
+      const tip = esc(`<b>${esc(ev.title)}</b>${fmtYears(ev.start)}–${fmtYears(ev.end)} years ago${ev.debated ? ' · debated' : ''}<br>${esc(ev.text)}<br><span class="faint">${esc(ev.source)}</span>`);
+      if (ev.kind === 'route') {
+        const pts = ev.route.map(([lat, lon]) => P(lon, lat));
+        s += `<path d="${pts.map(([x, y], i) => (i ? 'L' : 'M') + x.toFixed(1) + ',' + y.toFixed(1)).join('')}" fill="none" stroke="${col}" stroke-width="${on ? 3 : 1.5}"
+          stroke-linecap="round" stroke-linejoin="round" opacity="${on ? 0.95 : 0.5}" marker-end="url(#arrow2)" data-tip="${tip}"/>`;
+      } else if (ev.kind === 'place') {
+        const [x, y] = P(ev.lon, ev.lat);
+        s += `<rect x="${x - 5}" y="${y - 5}" width="10" height="10" transform="rotate(45 ${x} ${y})" fill="${col}" opacity="${on ? 1 : 0.55}" stroke="var(--surface-1)" data-tip="${tip}"/>`;
+        if (on) s += `<text x="${x + 9}" y="${y + 4}" class="maplabel strong">${esc(ev.title)}</text>`;
+      } else if (ev.kind === 'places') {
+        ev.places.forEach(([lat, lon, nm]) => { const [x, y] = P(lon, lat);
+          s += `<circle cx="${x}" cy="${y}" r="5" fill="${col}" opacity="${on ? 1 : 0.5}" data-tip="${esc(`<b>${esc(nm)}</b>${esc(ev.title)}`)}"/>`; });
+      }
+    });
+    $('#mapnote').textContent = 'Drag the slider through time. Orange = happening at this moment, grey = earlier. ' + H2.note;
+    $('#mapside').innerHTML = active.length ? `<div class="evlist">${active.map((ev) => `<div class="ev"><b>${esc(ev.title)}</b>
+      <span class="faint">${fmtYears(ev.start)}–${fmtYears(ev.end)} years ago</span>${ev.debated ? ' <span class="debated">debated</span>' : ''}
+      <div class="muted">${esc(ev.text)}</div><div class="faint" style="font-size:.78rem">${esc(ev.source)}</div></div>`).join('')}</div>`
+      : '<p class="faint">No major event in the dataset at this exact time. Keep scrubbing.</p>';
+    legendItems.push({ label: 'Happening now', color: 'var(--series-2)' }, { label: 'Earlier', color: 'var(--text-muted)' }, { label: 'Ice sheets (LGM)', color: 'var(--seq-1)' });
   } else if (ancState.layer === 'studies') {
     $('#mapnote').textContent = st ? 'Shading = number of GWAS participants recruited in each country (log scale). Many large studies recruit in a few countries.' : 'Study recruitment data not installed.';
     legendItems.push({ label: 'Few participants', color: 'var(--seq-1)' }, { label: 'Many participants', color: 'var(--seq-6)' });
@@ -1013,15 +1074,135 @@ function drawMap(el, w, d) {
     const [lx, ly] = xy[xy.length - 1];
     s += `<text x="${lx + 7}" y="${ly - 7}" class="maplabel strong">${esc(label)}</text>`;
   };
-  if (ancState.mt && d.paths.mt) { line(d.paths.mt.points, false, `Maternal ${d.paths.mt.haplogroup}`); legendItems.push({ label: 'Maternal line (solid)', color: 'var(--text-primary)' }); }
-  if (ancState.y && d.paths.y) { line(d.paths.y.points, true, `Paternal ${d.paths.y.haplogroup}`); legendItems.push({ label: 'Paternal line (dashed)', color: 'var(--text-primary)' }); }
+  // In history mode, lineage lines grow with time using dated branch steps.
+  const timed = (kind) => {
+    const tl = d.story && d.story.timelines && d.story.timelines[kind];
+    if (ancState.layer !== 'history' || !tl) return null;
+    const t = yearsAt(ancState.t), pts = [];
+    tl.steps.forEach((st3) => { if (st3.lat == null || (st3.years != null && st3.years < t)) return;
+      const last = pts[pts.length - 1];
+      if (last && last.lat === st3.lat && last.lon === st3.lon) { last.branches.push(st3.id); return; }
+      pts.push({ lat: st3.lat, lon: st3.lon, region: st3.region, branches: [st3.id] }); });
+    return pts;
+  };
+  if (ancState.mt && d.paths.mt) { line(timed('mt') || d.paths.mt.points, false, `Maternal ${d.paths.mt.haplogroup}`); legendItems.push({ label: 'Maternal line (solid)', color: 'var(--text-primary)' }); }
+  if (ancState.y && d.paths.y) { line(timed('y') || d.paths.y.points, true, `Paternal ${d.paths.y.haplogroup}`); legendItems.push({ label: 'Paternal line (dashed)', color: 'var(--text-primary)' }); }
+  if (!['selection', 'history'].includes(ancState.layer)) $('#mapside').innerHTML = '';
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="World map">
     <defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0,0L10,5L0,10z" fill="var(--text-primary)"/></marker></defs>${s}</svg>`;
+      <path d="M0,0L10,5L0,10z" fill="var(--text-primary)"/></marker>
+      <marker id="arrow2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,0L10,5L0,10z" fill="var(--series-2)"/></marker></defs>${s}</svg>`;
   $('#maplegend').innerHTML = legend(legendItems);
   if ((ancState.mt && d.paths.mt) || (ancState.y && d.paths.y)) {
     $('#mapnote').textContent += ' Lineage lines are illustrative routes between approximate branch origins; real migrations were gradual and their details are debated.';
   }
+}
+
+
+// ---- human story -----------------------------------------------------------------------
+const yearsAt = (v) => Math.round(Math.exp(Math.log(300000) + (Math.log(100) - Math.log(300000)) * (v / 1000)));
+const sliderFor = (years) => Math.round(1000 * (Math.log(years) - Math.log(300000)) / (Math.log(100) - Math.log(300000)));
+const fmtYears = (y) => (y == null ? '?' : y >= 10000 ? `${(Math.round(y / 100) * 100).toLocaleString()}` : `${(Math.round(y / 50) * 50).toLocaleString()}`);
+const SRC_TAG = { YFull: 'YFull estimate', literature: 'literature range', interpolated: 'approximate (between dated branches)',
+  'literature (upper bound)': 'literature (upper bound)', 'YFull (nearest dated ancestor)': 'YFull (nearest dated ancestor)' };
+
+function storyCard(st, compact = false) {
+  const groups = { AFR: ['YRI', 'LWK', 'GWD', 'MSL', 'ESN'], EUR: ['CEU', 'TSI', 'FIN', 'GBR', 'IBS'], EAS: ['CHB', 'JPT', 'CHS', 'CDX', 'KHV'], SAS: ['GIH', 'PJL', 'BEB', 'STU', 'ITU'], AMR: ['PEL'] };
+  const gname = { AFR: 'African', EUR: 'European', EAS: 'East Asian', SAS: 'South Asian', AMR: 'Peruvian' };
+  const rows = Object.entries(groups).map(([g, m]) => [g, m.reduce((a, p) => a + (st.freqs[p] || 0), 0) / m.length]);
+  return `<div class="${compact ? 'panel' : 'card'} story" ${compact ? '' : `data-story="${esc(st.rsid)}"`}>
+    <div class="top"><div class="t">${esc(st.title)}</div><span class="modetag">${esc(st.gene)}</span></div>
+    <div class="s"><b>Selective pressure:</b> ${esc(st.pressure)}${st.debated ? ' <span class="debated">debated</span>' : ''}</div>
+    <p class="s">${esc(st.story)}</p>
+    ${rows.map(([g, f]) => `<div class="orow" style="grid-template-columns:minmax(0,11rem) 1fr 3rem"><span class="ol" style="white-space:normal">${gname[g]}</span>
+      <span class="ob"><i style="width:${f * 100}%;background:var(--series-3)"></i></span><span class="ov num">${pct(f, 0)}</span></div>`).join('')}
+    <div class="g">You: ${st.genotype ? `<span class="mono">${esc(st.genotype)}</span>, ${st.your_copies} cop${st.your_copies === 1 ? 'y' : 'ies'} of ${esc(st.allele)}` : 'not on your chip'} · <span class="faint">${esc(st.source)}</span></div>
+  </div>`;
+}
+
+function timeAxisChart(tls) {
+  // Both lineages on one log-scaled time axis: 300,000 years ago -> today.
+  const W = 1000, H = 150, L = 110, R = 20, x = (y) => L + (W - L - R) * (Math.log(300000) - Math.log(Math.max(y, 100))) / (Math.log(300000) - Math.log(100));
+  let s = '';
+  [300000, 100000, 30000, 10000, 3000, 1000, 300].forEach((t) => { s += `<line x1="${x(t)}" x2="${x(t)}" y1="10" y2="${H - 22}" stroke="var(--grid)"/>
+    <text x="${x(t)}" y="${H - 6}" text-anchor="middle">${t >= 1000 ? (t / 1000) + 'k' : t}</text>`; });
+  s += `<text x="${W - R}" y="${H - 6}" text-anchor="end" class="faint">years ago (log scale)</text>`;
+  [['mt', 'Maternal line', 45], ['y', 'Paternal line', 95]].forEach(([k, label, yy]) => {
+    const tl = tls[k]; s += `<text x="0" y="${yy + 4}" style="font-weight:600;fill:var(--text-primary)">${label}</text>`;
+    if (!tl) { s += `<text x="${L}" y="${yy + 4}" class="faint">not available</text>`; return; }
+    const pts = tl.steps.filter((st) => st.years);
+    if (!pts.length) return;
+    s += `<line x1="${x(pts[0].years)}" x2="${x(pts[pts.length - 1].years)}" y1="${yy}" y2="${yy}" stroke="var(--text-muted)" stroke-width="2" ${k === 'y' ? 'stroke-dasharray="6 4"' : ''}/>`;
+    let lastLabelX = -999;
+    pts.forEach((st, i) => {
+      const px = x(st.years), named = !st.id.includes('-') || st.id === 'A0-T' || i === pts.length - 1;
+      s += `<circle cx="${px}" cy="${yy}" r="${i === pts.length - 1 ? 6 : named ? 4 : 2.5}" fill="${i === pts.length - 1 ? 'var(--series-1)' : st.source === 'YFull' ? 'var(--text-primary)' : 'var(--surface-1)'}"
+        stroke="var(--text-primary)" stroke-width="1.2" data-tip="${esc(`<b>${esc(st.id)}</b>~${fmtYears(st.years)} years ago${st.range && st.range[0] ? ` (${fmtYears(st.range[0])}–${fmtYears(st.range[1])})` : ''}<br>${esc(st.region || '')}<br><span class="faint">${esc(SRC_TAG[st.source] || '')}</span>`)}"/>`;
+      if (named && px - lastLabelX > 46) { s += `<text x="${px}" y="${yy - 11}" text-anchor="middle" class="tl">${esc(st.id)}</text>`; lastLabelX = px; }
+    });
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Your lineages on a time axis">${s}</svg>`;
+}
+
+function relativesChart(rows, kind) {
+  if (!rows || !rows.length) return '<p class="muted">Not available.</p>';
+  const others = rows.filter((r) => !r.yours && r.years);
+  const max = Math.log(Math.max(...others.map((r) => r.years), 1000));
+  return `${others.map((r) => `<div class="orow" style="grid-template-columns:minmax(0,15rem) 1fr 6.5rem">
+      <span class="ol" style="white-space:normal"><b>${esc(r.branch)}</b> <span class="faint">${esc(r.where)}</span></span>
+      <span class="ob" data-tip="${esc(`<b>Shared ${kind === 'mt' ? 'maternal' : 'paternal'} ancestor</b>Your line and ${esc(r.branch)} meet at ${esc(r.shared_node)}, ~${fmtYears(r.years)} years ago${r.range && r.range[0] ? ` (${fmtYears(r.range[0])}–${fmtYears(r.range[1])})` : ''}<br><span class="faint">${esc(SRC_TAG[r.source] || r.source)}</span>`)}">
+        <i class="${/upper bound|nearest dated/.test(r.source) ? 'bound' : ''}" style="width:${(Math.log(r.years) / max) * 100}%;background:${kind === 'mt' ? 'var(--series-5)' : 'var(--series-7, var(--series-1))'}"></i></span>
+      <span class="ov num">${/upper bound|nearest dated/.test(r.source) ? '≤ ' : '~'}${fmtYears(r.years)}</span></div>`).join('')}
+    <p class="faint" style="font-size:.8rem">Bar length = time since your ${kind === 'mt' ? 'maternal' : 'paternal'} line last shared an ancestor with each branch (log scale).
+      "≤" and striped bars: the meeting point itself is undated, so this is an upper bound. Hover for details.</p>`;
+}
+
+async function viewStory() {
+  const d = await api('/api/story');
+  const tl = d.timelines || {}, rel = d.relatives || {};
+  const mtRoot = tl.mt && tl.mt.root, yRoot = tl.y && tl.y.root;
+  const need = !d.lineage_installed || !d.ages_installed;
+  content().innerHTML = `
+    <div class="pagehead"><div><h1>Human story</h1>
+      <div class="muted">Your DNA as a thread through human history: where your direct lines branched off, how you connect to everyone else alive,
+      and how our ancestors adapted to the places they lived.</div></div>
+      <div class="spacer"></div><a class="btn" href="#/origins" data-maplayer="history">Open the history map →</a></div>
+    ${need ? `<div class="empty" style="margin-bottom:1rem">Branch ages need the lineage data: run <code class="cmd">genebrowser db fetch lineage</code>, then reload.</div>` : ''}
+    <div class="panel thread">
+      <h2>The thread that connects everyone</h2>
+      <p>Every person alive today descends from one woman whose mitochondrial DNA we all carry, ~${fmtYears(mtRoot ? mtRoot.years : 190000)} years ago
+        ${mtRoot && mtRoot.range ? `(${fmtYears(mtRoot.range[0])}–${fmtYears(mtRoot.range[1])})` : ''}, and from one man whose Y chromosome all men carry,
+        ~${fmtYears(yRoot && yRoot.years ? yRoot.years : 236000)} years ago, both in Africa. They weren't a couple and weren't alone: they're simply the
+        ancestors whose lines happen to survive in everyone. Your two direct lines are one path each through that shared family tree.</p>
+      <div class="chart">${timeAxisChart(tl)}</div>
+      <p class="faint" style="font-size:.8rem">Filled dots: YFull branch-age estimates. Hollow dots: literature ranges or positions between dated branches.
+        ${esc((tl.y || tl.mt || {}).attribution || '')}. All molecular-clock dates are estimates with real uncertainty.</p>
+    </div>
+    <div class="grid2" style="margin-top:1rem">
+      <div class="panel"><h2>Your maternal line meets…</h2>${relativesChart(rel.mt, 'mt')}</div>
+      <div class="panel"><h2>Your paternal line meets…</h2>${tl.y ? relativesChart(rel.y, 'y') : '<p class="muted">No Y chromosome in this file. A father, brother or paternal uncle’s test would show this line.</p>'}</div>
+    </div>
+    <div class="grid2" style="margin-top:1rem">
+      ${['mt', 'y'].map((k) => `<div class="panel"><h2>${k === 'mt' ? 'Maternal' : 'Paternal'} line, step by step</h2>
+        ${tl[k] ? `<div class="steps">${tl[k].steps.filter((st) => st.years).map((st, i, arr) => `<div class="step${i === arr.length - 1 ? ' you' : ''}">
+          <span class="sid mono">${esc(st.id)}</span><span class="sy num">${st.source === 'interpolated' ? '<span class="faint">undated</span>' : `~${fmtYears(st.years)}`}</span>
+          <span class="sr">${esc(st.region || '')}${st.note ? ` · <span class="faint">${esc(st.note)}</span>` : ''}</span>
+          <span class="ss faint">${esc(SRC_TAG[st.source] || '')}</span></div>`).join('')}</div>` : '<p class="muted">Not available.</p>'}</div>`).join('')}
+    </div>
+    <h2 style="margin-top:1.6rem">How our ancestors adapted</h2>
+    <p class="muted">Natural selection left fingerprints in our DNA. These variants rose or fell with diet, climate and disease, which is why their frequencies differ so much around the world.
+      Click a card to see it on the map.</p>
+    <div class="cards">${(d.stories || []).map((st) => storyCard(st)).join('')}</div>
+    <h2 style="margin-top:1.6rem">Deep history timeline</h2>
+    <div class="panel"><div class="evlist">${d.history.events.slice().sort((a, b) => b.start - a.start).map((ev) => `<div class="ev">
+      <b>${esc(ev.title)}</b> <span class="faint">${fmtYears(ev.start)}–${fmtYears(ev.end)} years ago</span>${ev.debated ? ' <span class="debated">debated</span>' : ''}
+      <a href="#/origins" data-maplayer="history" data-time="${ev.start}" style="margin-left:.4rem;font-size:.82rem">map</a>
+      <div class="muted">${esc(ev.text)}</div><div class="faint" style="font-size:.78rem">${esc(ev.source)}</div></div>`).join('')}</div>
+      <p class="faint" style="font-size:.8rem;margin-bottom:0">${esc(d.history.note)}</p></div>`;
+  $$('[data-story]').forEach((c) => c.addEventListener('click', () => { ancState.layer = 'selection'; ancState.story = c.dataset.story; location.hash = '#/origins'; }));
+  $$('[data-maplayer]').forEach((a) => a.addEventListener('click', () => {
+    ancState.layer = a.dataset.maplayer; if (a.dataset.time) ancState.t = clamp(sliderFor(+a.dataset.time * 0.97), 0, 1000); }));
 }
 
 // ---- carrier status & risk ------------------------------------------------------------
@@ -1614,6 +1795,7 @@ async function route() {
     else if (page === 'chromosome') await viewChromosome((parts[1] || '1').toUpperCase(), parts[2]);
     else if (page === 'traits') await viewTraits(parts[1], params);
     else if (page === 'addtraits') await viewAddTraits(parts[1]);
+    else if (page === 'story') await viewStory();
     else if (page === 'origins') await viewOrigins();
     else if (page === 'carrier') await viewCarrier();
     else if (page === 'explore') await (parts[1] ? viewExploreTrait(parts[1]) : viewExplore(params));

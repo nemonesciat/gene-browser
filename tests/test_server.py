@@ -108,3 +108,11 @@ def test_origins_endpoint(server):
     assert {"estimate", "sites", "paths", "variants", "resources"} <= set(d)
     assert len(d["sites"]) == 26 and d["resources"]
     assert any(v["trait_id"] == "lactase_persistence" for v in d["variants"])
+
+
+def test_story_endpoint(server):
+    base, _ = server
+    call(base, "/api/load", data=demo.generate().encode(), headers={"X-Filename": "demo.txt"})
+    d = call(base, "/api/story")
+    assert {"timelines", "relatives", "history", "stories"} <= set(d)
+    assert len(d["history"]["events"]) >= 15 and len(d["stories"]) >= 8

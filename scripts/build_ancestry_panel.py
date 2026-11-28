@@ -80,12 +80,15 @@ def fetch_batch(ids: list[str]) -> dict:
     return {}
 
 
-def to_record(rs: str, v: dict):
-    """(chrom, pos, ref, alt, [alt freq per POPS]) for clean biallelic SNVs, else None."""
+def to_record(rs: str, v: dict, strict: bool = True):
+    """(chrom, pos, ref, alt, [alt freq per POPS]) for clean biallelic SNVs, else None.
+
+    strict=False (frequency display only, never genotype matching) allows palindromic SNPs
+    and the X chromosome."""
     alleles = {a for _p, a, _f in v["pops"]}
     if len(alleles) != 2 or not alleles <= set("ACGT"):
         return None
-    if alleles in ({"A", "T"}, {"C", "G"}):
+    if strict and alleles in ({"A", "T"}, {"C", "G"}):
         return None  # palindromic: strand can't be checked
     ref = v["alleles"].split("/")[0]
     if ref not in alleles:
@@ -106,7 +109,7 @@ def to_record(rs: str, v: dict):
                 return None
             f = 0.0
         row.append(round(f, 4))
-    if v["chrom"] not in [str(i) for i in range(1, 23)]:
+    if v["chrom"] not in [str(i) for i in range(1, 23)] + ([] if strict else ["X"]):
         return None
     return v["chrom"], int(v["pos"]), ref, alt, row
 
@@ -118,7 +121,9 @@ def main() -> None:
     all_ids = sorted({r[0] for r in con.execute("SELECT DISTINCT rsid FROM gwas")})
     random.Random(42).shuffle(all_ids)
     cands = all_ids[:n_cand]
-    curated = sorted({rs for t in load_traits() for rs in t.rsids})
+    # Curated trait SNPs + extra SNPs used by the "selection stories" map layer.
+    extra = ["rs3827760", "rs2814778", "rs73885319", "rs12913832", "rs17822931"]
+    curated = sorted({rs for t in load_traits(include_user=False) for rs in t.rsids} | set(extra))
     print(f"{len(all_ids):,} GWAS rsIDs; sampling {len(cands):,} candidates + {len(curated)} curated")
 
     records, curated_out = {}, {}
@@ -127,11 +132,14 @@ def main() -> None:
     with ThreadPoolExecutor(max_workers=4) as pool:  # Ensembl allows 15 requests/second
         for i, data in enumerate(pool.map(fetch_batch, batches), 1):
             for rs, v in data.items():
-                rec = to_record(rs, v)
-                if rec and rs in curated_set:
-                    curated_out[rs] = rec
-                elif rec:
-                    records[rs] = rec
+                if rs in curated_set:
+                    rec = to_record(rs, v, strict=False)
+                    if rec:
+                        curated_out[rs] = rec
+                else:
+                    rec = to_record(rs, v)
+                    if rec:
+                        records[rs] = rec
             print(f"  batch {i}/{len(batches)}: {len(records):,} usable", flush=True)
 
     idx = {p: i for i, p in enumerate(POPS)}
