@@ -17,7 +17,7 @@ from .. import store
 from . import download, open_text, to_float
 
 URL = ("https://ftp.ebi.ac.uk/pub/databases/gwas/releases/latest/"
-       "gwas-catalog-associations_ontology-annotated.tsv")
+       "gwas-catalog-associations_ontology-annotated-full.zip")
 LICENSE = "EMBL-EBI terms of use; cite the GWAS Catalog. https://www.ebi.ac.uk/about/terms-of-use"
 
 GENOME_WIDE = 5e-8
@@ -53,6 +53,6 @@ def import_file(path: Path, con: sqlite3.Connection, max_p: float = GENOME_WIDE)
 
 
 def fetch(con: sqlite3.Connection) -> int:
-    dest = store.downloads_dir() / "gwas_catalog_associations.tsv"
+    dest = store.downloads_dir() / "gwas_catalog_associations.zip"
     download(URL, dest)
     return import_file(dest, con)

@@ -68,7 +68,8 @@ const state = {
   consent: sessionStorage.getItem('gb-consent') === '1',
   clinvarGate: sessionStorage.getItem('gb-clinvar') === '1',
   traitFilter: { cat: 'all', tiers: new Set(['A', 'B', 'C', 'D']), notable: false, q: '' },
-  karyoKinds: new Set(['curated', 'clinvar', 'gwas']),
+  // GWAS ticks number in the tens of thousands with a full catalog, so they start hidden.
+  karyoKinds: new Set(['curated', 'clinvar']),
 };
 function resetData() {
   Object.assign(state, { summary: null, traits: null, genes: null, genomeMap: null });
@@ -417,14 +418,16 @@ function drawKaryogram(el, gm) {
       s += `<path d="M${x0 - 1},${y - d}L${x0 + 3},${y}L${x0 - 1},${y + d}Z M${x0 + bodyW + 1},${y - d}L${x0 + bodyW - 3},${y}L${x0 + bodyW + 1},${y + d}Z" fill="var(--surface-1)"/>`;
     }
     s += `<text x="${cx}" y="${top + h + 16}" text-anchor="middle" style="font-weight:600;fill:var(--text-primary)">${c.chrom}</text></g>`;
-    // finding ticks: curated left, ClinVar right, GWAS right-outer
-    c.findings.forEach((f) => {
+    // finding ticks: curated left, ClinVar right, GWAS right-outer.
+    // Draw GWAS first (fainter) so the rarer curated / ClinVar ticks sit on top.
+    const drawOrder = { gwas: 0, curated: 1, clinvar: 2 };
+    c.findings.slice().sort((a, b) => drawOrder[a.kind] - drawOrder[b.kind]).forEach((f) => {
       if (!state.karyoKinds.has(f.kind)) return;
       const y = top + (f.pos / c.length) * h;
       const [a, b] = f.kind === 'curated' ? [x0 - 9, x0 - 2] : f.kind === 'clinvar' ? [x0 + bodyW + 2, x0 + bodyW + 9] : [x0 + bodyW + 10, x0 + bodyW + 16];
       s += `<g class="tick" data-rsid="${esc(f.rsid)}" data-tip="${esc(`<b>${esc(f.label)}</b>${esc(f.rsid)} · chr${c.chrom}:${fmt(f.pos)}<br><span class="faint">${KIND[f.kind].name}</span>`)}">
         <line x1="${a - 2}" x2="${b + 2}" y1="${y}" y2="${y}" stroke="transparent" stroke-width="8"/>
-        <line x1="${a}" x2="${b}" y1="${y}" y2="${y}" stroke="${KIND[f.kind].color}" stroke-width="2" stroke-linecap="round"/></g>`;
+        <line x1="${a}" x2="${b}" y1="${y}" y2="${y}" stroke="${KIND[f.kind].color}" stroke-width="2" stroke-linecap="round"${f.kind === 'gwas' ? ' opacity="0.45"' : ''}/></g>`;
     });
   });
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Karyogram of your markers and findings">${s}</svg>`;
@@ -849,7 +852,7 @@ async function viewGwas(trait, params) {
   const draw = (rows) => {
     $('#gwn').textContent = `${fmt(rows.length)} trait${rows.length === 1 ? '' : 's'}${rows.length >= 2000 ? ' (first 2,000)' : ''}`;
     $('#gwt').innerHTML = `<thead><tr><th>Trait</th><th class="n">Associations tested</th><th>Reported alleles you carry</th><th class="n">Strongest p</th></tr></thead><tbody>
-      ${rows.map((r) => { const share = r.tested ? r.risk_alleles / (2 * r.tested) : 0; return `<tr class="click" data-t="${esc(r.trait)}"><td>${esc(r.trait)}</td><td class="n">${fmt(r.tested)}</td>
+      ${rows.map((r) => { const share = r.tested ? r.risk_alleles / (2 * r.tested) : 0; return `<tr class="click" data-t="${esc(r.trait)}"><td>${esc(r.trait)}${r.also_reported_as && r.also_reported_as.length ? `<div class="faint" style="font-size:.8rem">also reported as: ${esc(r.also_reported_as.join("; "))}</div>` : ""}</td><td class="n">${fmt(r.tested)}</td>
         <td><div style="display:flex;gap:.5rem;align-items:center"><div class="cov" style="width:110px" data-tip="${esc(`${r.risk_alleles} of ${2 * r.tested} reported alleles (${pct(share, 0)})`)}"><i style="width:${share * 100}%"></i></div><span class="faint num">${pct(share, 0)}</span></div></td>
         <td class="n">${sci(r.best_p)}</td></tr>`; }).join('')}</tbody>`;
     $$('#gwt tr[data-t]').forEach((tr) => tr.addEventListener('click', () => { location.hash = `#/gwas/${encodeURIComponent(tr.dataset.t)}`; }));

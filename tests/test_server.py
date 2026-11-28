@@ -87,3 +87,15 @@ def test_bad_file(server):
     with pytest.raises(urllib.error.HTTPError) as e:
         call(base, "/api/load", data=b"hello world\n", headers={"X-Filename": "x.txt"})
     assert e.value.code == 422
+
+
+def test_pseudoautosomal_markers_drawn_on_x():
+    from genebrowser.genome import Call, Genome
+    from genebrowser.server import Session
+
+    g = Genome("ancestrydna")
+    g.add(Call("rs1", "X", 1_000_000, "AA"))
+    g.add(Call("rs2", "XY", 2_000_000, "AG"))  # Ancestry chromosome code 25
+    s = Session(g, "t")
+    assert [c.rsid for c in s.by_chrom["X"]] == ["rs1", "rs2"]
+    assert "XY" not in s.by_chrom

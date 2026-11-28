@@ -30,6 +30,11 @@ MAX_UPLOAD = 200 * 1024 * 1024
 _GENE_SPLIT = re.compile(r"\s+-\s+|,\s*|;\s*")
 
 
+def _display_chrom(chrom: str) -> str:
+    """Pseudo-autosomal markers ('XY', Ancestry code 25) use X coordinates; draw them on X."""
+    return "X" if chrom == "XY" else chrom
+
+
 def trait_to_dict(r: TraitResult, genome: Genome) -> dict:
     t = r.trait
     positions = []
@@ -66,7 +71,7 @@ class Session:
         # sorted positions per chromosome for fast range queries
         per: dict[str, list] = defaultdict(list)
         for c in g.calls.values():
-            per[c.chrom].append(c)
+            per[_display_chrom(c.chrom)].append(c)
         self.by_chrom = {k: sorted(v, key=lambda c: c.pos) for k, v in per.items()}
         self.pos_index = {k: [c.pos for c in v] for k, v in self.by_chrom.items()}
 
@@ -126,6 +131,7 @@ class Session:
         self.findings = findings
         self.findings_by_chrom: dict[str, list] = defaultdict(list)
         for f in findings:
+            f["chrom"] = _display_chrom(f["chrom"])
             self.findings_by_chrom[f["chrom"]].append(f)
         self.genes = sorted(
             ({**e, "gwas_traits": sorted(e["gwas_traits"]), "rsids": sorted(e["rsids"])}
@@ -252,10 +258,18 @@ class Session:
         return out
 
     def gwas_list(self, q: str) -> list[dict]:
+        """Traits are grouped by ontology term (e.g. 'chronotype'), but people search with
+        the studies' own wording (e.g. 'morning person'), so match both."""
         q = q.lower().strip()
+        if not hasattr(self, "_gwas_search"):
+            self._gwas_search = [
+                " | ".join({grp.trait, *(h["reported_trait"] for h in grp.hits)}).lower()
+                for grp in self.analysis.gwas or []]
         return [{"trait": grp.trait, "tested": grp.tested, "risk_alleles": grp.risk_alleles,
-                 "best_p": grp.hits[0]["p"] if grp.hits else None}
-                for grp in self.analysis.gwas or [] if not q or q in grp.trait.lower()][:2000]
+                 "best_p": grp.hits[0]["p"] if grp.hits else None,
+                 "also_reported_as": sorted({h["reported_trait"] for h in grp.hits} - {grp.trait})[:3]}
+                for grp, text in zip(self.analysis.gwas or [], self._gwas_search)
+                if not q or q in text][:2000]
 
     def gwas_trait(self, name: str) -> dict | None:
         for grp in self.analysis.gwas or []:

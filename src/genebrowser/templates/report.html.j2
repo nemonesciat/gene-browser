@@ -183,13 +183,13 @@ footer { color: var(--muted); font-size: .85rem; margin-top: 3rem; border-top: 1
     caffeine intake and thousands more. Each association typically shifts a trait by a tiny amount; carrying
     "risk" alleles is normal, and everyone carries hundreds. Strand-ambiguous markers are skipped.</p>
   <input type="search" id="gwasq" placeholder="Filter traits, e.g. sleep, coffee, height …">
-  <p class="muted" id="gwascount">{{ a.gwas | length | num }} traits</p>
+  <p class="muted" id="gwascount">{% if a.gwas|length > 500 %}Showing the 500 traits with the most associations at your markers, out of {{ a.gwas | length | num }}. The app (<span class="mono">genebrowser serve</span>) and the JSON export include all of them.{% else %}{{ a.gwas | length | num }} traits{% endif %}</p>
   <div id="gwaslist">
-  {% for g in a.gwas %}
+  {% for g in a.gwas[:500] %}
   <details class="gw" data-name="{{ g.trait | lower }}"><summary>{{ g.trait }}
       <span class="muted">· {{ g.tested }} association{{ 's' if g.tested != 1 }} · you carry {{ g.risk_alleles }} of {{ g.tested * 2 }} reported alleles</span></summary>
     <table><thead><tr><th>SNP</th><th>Gene</th><th>Reported allele</th><th>You</th><th>Effect</th><th>p</th><th>Study</th></tr></thead><tbody>
-    {% for h in g.hits[:40] %}
+    {% for h in g.hits[:25] %}
       <tr><td class="mono">{{ h.rsid }}</td><td>{{ h.gene }}</td><td class="mono">{{ h.risk_allele }}{% if h.freq %} <span class="muted">({{ h.freq | pct(0) }})</span>{% endif %}</td>
         <td class="mono">{{ h.genotype }} ×{{ h.copies }}</td>
         <td class="num">{{ h.effect if h.effect is not none else '' }} <span class="muted">{{ h.ci }}</span></td>
@@ -197,7 +197,7 @@ footer { color: var(--muted); font-size: .85rem; margin-top: 3rem; border-top: 1
         <td>{% if h.pubmed %}<a href="https://pubmed.ncbi.nlm.nih.gov/{{ h.pubmed }}/" rel="noreferrer" target="_blank">PubMed</a>{% endif %}</td></tr>
     {% endfor %}
     </tbody></table>
-    {% if g.hits|length > 40 %}<p class="muted">… {{ g.hits|length - 40 }} more not shown (see the JSON export).</p>{% endif %}
+    {% if g.hits|length > 25 %}<p class="muted">… {{ g.hits|length - 25 }} more not shown (see the JSON export).</p>{% endif %}
   </details>
   {% endfor %}
   </div>
