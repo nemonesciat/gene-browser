@@ -44,3 +44,6 @@ dna/
 
 # Proxy builder download cache
 .proxy_cache/
+
+# Deep-research working notes
+research_notes/
