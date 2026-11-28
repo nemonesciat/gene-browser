@@ -364,3 +364,5 @@ svg .tl { font-size: 10px; fill: var(--text-secondary); }
 /* percentile strip: a marker on a gradient track */
 .pbar { position: relative; height: 8px; min-width: 120px; border-radius: 4px; background: linear-gradient(90deg, var(--seq-1), var(--seq-3) 50%, var(--seq-1)); }
 .pbar i { position: absolute; top: -3px; width: 4px; height: 14px; margin-left: -2px; border-radius: 2px; background: var(--text-primary); box-shadow: 0 0 0 2px var(--surface-1); }
+.archtab th, .archtab td { padding: .35rem .55rem; }
+.archtab td:nth-child(3) { width: 100%; }

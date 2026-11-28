@@ -15,13 +15,13 @@ def genome(rows):
 
 
 def test_archaic_count_and_percentile(monkeypatch):
-    sites = [[f"rs{i}", "1", i * 1_000_000, "A", "G", "N", ["CEU"], FREQS] for i in range(1, 41)]
+    sites = [[f"rs{i}", "1", i * 1_000_000, "A", "G", "N", ["CEU"], FREQS] for i in range(1, 61)]
     monkeypatch.setattr(archaic, "panel", lambda: {"sites": sites, "_meta": {}})
     many = archaic.compute(genome([(s[0], "1", s[2], "AG") for s in sites]))
     few = archaic.compute(genome([(s[0], "1", s[2], "GG") for s in sites]))
     n_many, n_few = many["results"]["N"], few["results"]["N"]
-    assert n_many["count"] == 40 and n_few["count"] == 0
-    assert n_many["groups"]["EUR"]["expected"] == 8.0
+    assert n_many["count"] == 60 and n_few["count"] == 0
+    assert n_many["groups"]["EUR"]["expected"] == 12.0
     assert n_many["groups"]["EUR"]["percentile"] > 99 > n_few["groups"]["EUR"]["percentile"]
     assert n_many["groups"]["EUR"]["approx_percent"] > archaic.TYPICAL["N"]["EUR"]
     assert "D" not in many["results"]

@@ -103,6 +103,8 @@ def main() -> None:
     with ThreadPoolExecutor(max_workers=4) as pool:
         for i, data in enumerate(pool.map(fetch_batch, batches), 1):
             for rs, v in data.items():
+                if rs not in sites:  # Ensembl may answer with a merged/synonym ID
+                    continue
                 f = defaultdict(lambda: 0.0)
                 seen = set()
                 for p, a, fr in v["pops"]:

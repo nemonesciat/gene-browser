@@ -22,6 +22,7 @@ from functools import lru_cache
 from importlib import resources
 
 BLOCK_BP = 100_000
+MIN_EXPECTED = 10  # below this, scaling a count to a genome share is meaningless
 # Approximate published averages (% of genome). Neanderthal: Prüfer et al. 2017 Science,
 # Chen et al. 2020 Cell (Africans ~0.3-0.5% from back-migration). Denisovan: Sankararaman et al. 2016.
 TYPICAL = {
@@ -83,7 +84,7 @@ def compute(genome, gwas_by_rsid: dict[str, list[str]] | None = None) -> dict | 
             z = (count - mean) / sd
             comp[g] = {"expected": round(mean, 1), "sd": round(sd, 1), "z": round(z, 2),
                        "percentile": round(100 * _phi(z), 1),
-                       "approx_percent": round(TYPICAL[kind][g] * count / mean, 2) if mean > 0 else None}
+                       "approx_percent": round(TYPICAL[kind][g] * count / mean, 2) if mean >= MIN_EXPECTED else None}
         out[kind] = {"count": count, "tested": tested, "blocks": len(blocks), "groups": comp}
     if not out:
         return None

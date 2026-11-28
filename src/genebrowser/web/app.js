@@ -1296,12 +1296,12 @@ function archaicPanel(a) {
   const groups = Object.keys(a.group_names);
   const row = (r, g) => { const x = r.groups[g]; return `<tr><td class="nw">${esc(a.group_names[g])}</td>
     <td class="n">${fmt(x.expected)}</td><td><div class="pbar"><i style="left:${clamp(x.percentile, 1, 99)}%"></i></div></td>
-    <td class="n nw">${ordinal(x.percentile)}</td><td class="n nw">${x.approx_percent != null ? `~${x.approx_percent.toFixed(1)}%` : '–'}</td></tr>`; };
-  const table = (r, label) => `<div class="tablewrap"><table><thead><tr><th>Compared with typical</th><th class="n">Their average</th>
-    <th>Where your count sits</th><th class="n">Percentile</th><th class="n nw">Scaled share</th></tr></thead>
+    <td class="n nw">${x.expected >= 1 ? ordinal(x.percentile) : '–'}</td><td class="n nw">${x.approx_percent != null ? `~${x.approx_percent.toFixed(1)}%` : '–'}</td></tr>`; };
+  const table = (r, label) => `<div class="tablewrap"><table class="archtab"><thead><tr><th class="nw">Typical person</th><th class="n nw">Avg. count</th>
+    <th class="nw">Your count</th><th class="n nw">Pctl.</th><th class="n nw">Share</th></tr></thead>
     <tbody>${groups.map((g) => row(r, g)).join('')}</tbody></table></div>
     <p class="faint" style="font-size:.8rem;margin:.4rem 0 0">You carry <b>${fmt(r.count)}</b> ${label} alleles at ${fmt(r.tested)} tag SNPs your chip tested
-    (${fmt(r.blocks)} segments). "Scaled share" = your count ÷ that group's average × its published average share.</p>`;
+    (${fmt(r.blocks)} segments). <b>Share</b> = your count ÷ the group's average × its published average share of the genome. A dash means the group carries too few of these alleles to compare.</p>`;
   return `<div class="grid2">
     <div class="panel"><h2>Neanderthal</h2>
       <p class="muted" style="margin-top:0">Everyone whose ancestors left Africa carries roughly 1–2% Neanderthal DNA, from interbreeding about 47,000–60,000 years ago.
@@ -1314,7 +1314,7 @@ function archaicPanel(a) {
     ${a.carried_gwas.length ? `<div class="panel" style="margin-top:1rem"><h2>Archaic alleles you carry that appear in GWAS</h2>
       <p class="muted" style="margin-top:0">An association at an archaic allele doesn't mean the archaic version causes it. Many are linked to nearby variants. Archaic
       alleles touch skin, immunity, metabolism and more (e.g. Dannemann &amp; Kelso 2017; Wei et al. 2023).</p>
-      <div class="tablewrap"><table><thead><tr><th>SNP</th><th>Type</th><th class="n">Your copies</th><th>Associated with</th></tr></thead><tbody>
+      <div class="tablewrap"><table><thead><tr><th>SNP</th><th>Type</th><th class="n nw">Copies</th><th>Associated with</th></tr></thead><tbody>
       ${a.carried_gwas.slice(0, 25).map((c) => `<tr><td class="nw"><a href="#/snp/${esc(c.rsid)}">${esc(c.rsid)}</a></td><td class="nw">${c.kind === 'N' ? 'Neanderthal' : 'Denisovan'}</td>
         <td class="n">${c.copies}</td><td>${esc(c.traits.join('; '))}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
     <p class="faint" style="font-size:.8rem">${esc(a.citation)} Linked tags are grouped by segment and treated as inherited together, so percentiles are deliberately conservative.
