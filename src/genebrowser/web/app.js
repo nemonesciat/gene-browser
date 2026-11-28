@@ -10,7 +10,7 @@ const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
 const fmt = (n) => (n == null ? '–' : Number(n).toLocaleString());
 const pct = (v, d = 1) => (v == null ? '–' : (v * 100).toFixed(d) + '%');
-const sci = (v) => (v == null ? '' : Number(v).toExponential(1));
+const sci = (v) => (v == null ? '' : v === 0 ? '<1e-300' : Number(v).toExponential(1));
 const fmtShort = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e4 ? 0 : 1) + 'k' : String(Math.round(n * 100) / 100));
 const fmtBp = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n % 1e6 === 0 ? 0 : 2) + ' Mb' : n >= 1e3 ? (n / 1e3).toFixed(0) + ' kb' : n + ' bp');
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -167,13 +167,13 @@ applyTheme();
 // shell
 // ---------------------------------------------------------------------------
 const NAV = [
-  ['', 'Overview'], ['genome', 'Genome map'], ['traits', 'Traits'], ['genes', 'Genes'], ['lineage', 'X, Y & mtDNA'], ['snp', 'SNP lookup'],
+  ['', 'Overview'], ['genome', 'Genome map'], ['traits', 'Traits'], ['explore', 'Trait explorer'], ['genes', 'Genes'], ['lineage', 'X, Y & mtDNA'], ['snp', 'SNP lookup'],
   null, ['clinvar', 'ClinVar'], ['gwas', 'GWAS associations'], ['pgs', 'Polygenic scores'], null, ['about', 'About & data'],
 ];
 
 function renderShell() {
   const s = state.summary;
-  const badge = { traits: s.trait_counts.called, genes: s.gene_count, clinvar: s.clinvar_count, gwas: s.gwas_count, pgs: s.pgs_count };
+  const badge = { explore: s.explore_count, traits: s.trait_counts.called, genes: s.gene_count, clinvar: s.clinvar_count, gwas: s.gwas_count, pgs: s.pgs_count };
   $('#app').innerHTML = `
   <div class="shell">
     <aside class="side">
@@ -345,6 +345,7 @@ async function viewOverview() {
       <div class="tile"><div class="v">${pct(st.call_rate)}</div><div class="k">call rate</div></div>
       <div class="tile"><a class="v" href="#/traits">${tc.called}<span class="faint" style="font-size:1rem"> / ${tc.total}</span></a><div class="k">curated traits determined</div></div>
       <div class="tile"><a class="v" href="#/traits?notable=1">${tc.notable}</a><div class="k">worth a closer look</div></div>
+      <div class="tile"><a class="v" href="#/explore">${s.explore_count == null ? '<span class="faint" style="font-size:1rem;font-weight:500">needs GWAS</span>' : fmt(s.explore_count)}</a><div class="k">traits in the explorer</div></div>
       <div class="tile"><a class="v" href="#/genes">${fmt(s.gene_count)}</a><div class="k">genes with findings</div></div>
       <div class="tile"><a class="v" href="#/clinvar">${dbNote(s.clinvar_count)}</a><div class="k">ClinVar matches</div></div>
       <div class="tile"><a class="v" href="#/gwas">${dbNote(s.gwas_count)}</a><div class="k">GWAS traits</div></div>
@@ -808,6 +809,103 @@ async function viewGene(name) {
 }
 
 
+
+// ---- trait explorer (GWAS-derived, exploratory) -------------------------------------
+const BAND_TEXT = { higher: 'Higher than average', 'somewhat higher': 'Somewhat higher', typical: 'About average',
+  'somewhat lower': 'Somewhat lower', lower: 'Lower than average' };
+// Neutral position strip: -3..+3 SD, dot = you. No good/bad colouring: "higher" is not better or worse.
+const strip = (z, wide = false) => {
+  const x = clamp((z + 3) / 6, 0, 1) * 100;
+  return `<span class="zstrip${wide ? ' wide' : ''}" data-tip="${esc(`${z >= 0 ? '+' : ''}${z.toFixed(2)} SD from the average person (calibrated)`)}">
+    <i class="mid"></i><i class="q" style="left:16.7%"></i><i class="q" style="left:83.3%"></i><b style="left:${x}%"></b></span>`;
+};
+const exploreState = { cat: 'all', q: '', sort: 'evidence', band: 'all' };
+
+async function viewExplore(params) {
+  const d = await api('/api/explore');
+  if (d === null) {
+    content().innerHTML = `<div class="pagehead"><div><h1>Trait explorer</h1></div></div>${installHint('The GWAS Catalog', 'genebrowser db fetch gwas')}`;
+    return;
+  }
+  const f = exploreState;
+  if (params.get('q')) f.q = params.get('q');
+  content().innerHTML = `
+    <div class="pagehead"><div><h1>Trait explorer</h1>
+      <div class="muted">${fmt(d.items.length)} traits from the GWAS Catalog, each scored from the independent genetic signals found at markers on your chip.</div></div></div>
+    <div class="notice" style="margin-bottom:1rem"><b>Exploratory: read the position, not a prediction.</b>
+      For each trait, your number of trait-raising alleles is compared with an average person's, using allele frequencies from the original studies.
+      Each locus counts equally (effect sizes aren't comparable across studies), one signal per region, autosomes only, and results are calibrated
+      across all traits (inflation factor ${d.inflation}). Most traits depend far more on environment and on variants your chip doesn't test.
+      Where a proper polygenic score exists, it is better than this.</div>
+    <div class="filters">
+      <span class="chip ${f.cat === 'all' ? 'on' : ''}" data-cat="all">All <span class="faint">${fmt(d.items.length)}</span></span>
+      ${d.categories.map(([c, n]) => `<span class="chip ${f.cat === c ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)} <span class="faint">${fmt(n)}</span></span>`).join('')}
+    </div>
+    <div class="filters">
+      <input type="search" id="xq" placeholder="Search traits: height, sleep, migraine, cholesterol…" value="${esc(f.q)}" style="min-width:340px">
+      <label>Sort <select id="xsort">
+        <option value="evidence">Most genetic signals</option><option value="high">Highest for you</option>
+        <option value="low">Lowest for you</option><option value="az">A–Z</option></select></label>
+      <label>Show <select id="xband"><option value="all">All results</option><option value="extreme">Only clearly higher or lower</option></select></label>
+      <span class="faint" id="xn"></span>
+    </div>
+    <div class="panel" style="padding:0"><table class="data" id="xt"></table></div>
+    <div class="pager" id="xpager"></div>`;
+  $('#xsort').value = f.sort; $('#xband').value = f.band;
+  let page = 0;
+  const per = 100;
+  const draw = () => {
+    const q = f.q.toLowerCase();
+    let list = d.items.filter((it) => (f.cat === 'all' || it.category === f.cat) && (!q || it.trait.toLowerCase().includes(q))
+      && (f.band === 'all' || it.band === 'higher' || it.band === 'lower'));
+    const sorters = { evidence: (a, b) => b.loci - a.loci, high: (a, b) => b.z - a.z, low: (a, b) => a.z - b.z, az: (a, b) => a.trait.localeCompare(b.trait) };
+    list.sort(sorters[f.sort]);
+    $('#xn').textContent = `${fmt(list.length)} traits`;
+    const pages = Math.max(1, Math.ceil(list.length / per));
+    page = Math.min(page, pages - 1);
+    const shown = list.slice(page * per, page * per + per);
+    $('#xt').innerHTML = `<thead><tr><th>Trait</th><th class="n">Signals</th><th>Where you sit <span class="faint">(lower ← average → higher)</span></th><th>Reading</th></tr></thead><tbody>
+      ${shown.map((it) => `<tr class="click" data-href="#/explore/${encodeURIComponent(it.trait)}">
+        <td><div>${esc(it.trait)}</div><div class="faint" style="font-size:.78rem">${esc(it.category)}</div></td>
+        <td class="n">${fmt(it.loci)}</td><td>${strip(it.z)}</td><td class="band band-${it.band.replace(' ', '-')}">${BAND_TEXT[it.band]}</td></tr>`).join('')
+        || '<tr><td colspan="4" class="faint">No traits match.</td></tr>'}</tbody>`;
+    $('#xpager').innerHTML = pages > 1 ? `<span class="faint">Page ${page + 1} of ${pages}</span>
+      <button class="btn small" id="xprev" ${page === 0 ? 'disabled' : ''}>Previous</button><button class="btn small" id="xnext" ${page >= pages - 1 ? 'disabled' : ''}>Next</button>` : '';
+    const pv = $('#xprev'), nx = $('#xnext');
+    if (pv) pv.onclick = () => { page--; draw(); $('#main').scrollTop = 0; };
+    if (nx) nx.onclick = () => { page++; draw(); $('#main').scrollTop = 0; };
+  };
+  $$('.chip[data-cat]').forEach((c) => c.addEventListener('click', () => { f.cat = c.dataset.cat; page = 0; $$('.chip[data-cat]').forEach((x) => x.classList.toggle('on', x === c)); draw(); }));
+  $('#xq').addEventListener('input', debounce((e) => { f.q = e.target.value; page = 0; draw(); }, 120));
+  $('#xsort').onchange = (e) => { f.sort = e.target.value; page = 0; draw(); };
+  $('#xband').onchange = (e) => { f.band = e.target.value; page = 0; draw(); };
+  draw();
+}
+
+async function viewExploreTrait(name) {
+  let d;
+  try { d = await api(`/api/explore/trait?name=${encodeURIComponent(name)}`); } catch (e) { content().innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  content().innerHTML = `
+    <div class="pagehead"><div><div class="faint"><a href="#/explore">Trait explorer</a> · ${esc(d.category)}</div><h1>${esc(d.trait)}</h1></div></div>
+    <div class="panel">
+      <div style="display:flex;flex-wrap:wrap;gap:1.5rem;align-items:center">
+        <div><div class="faint">Reading</div><div style="font-size:1.4rem;font-weight:650">${BAND_TEXT[d.band]}</div></div>
+        <div style="flex:1;min-width:280px">${strip(d.z, true)}
+          <div class="striplabels"><span>lower</span><span>average</span><span>higher</span></div></div>
+        <div><div class="faint">Trait-raising alleles</div><div class="num" style="font-size:1.2rem">${fmt(d.raising)} <span class="faint">vs ~${d.expected} on average</span></div></div>
+      </div>
+      <p class="muted" style="margin:.8rem 0 0">Based on ${fmt(d.loci)} independent signals. Each "trait-raising" allele is the one the studies found to raise the measured value
+        or the risk. "Higher" is not better or worse; it depends on the trait. Exploratory only.</p>
+    </div>
+    <div class="panel" style="margin-top:1rem;padding:0;overflow:auto"><table class="data"><thead><tr><th>SNP</th><th>Gene</th><th>Location</th><th>Your genotype</th><th>Trait-raising copies</th><th class="n">Raising allele frequency</th><th class="n">p</th></tr></thead><tbody>
+      ${d.snps.map((s) => `<tr><td><a class="mono" href="#/snp/${esc(s.rsid)}">${esc(s.rsid)}</a></td><td>${esc(s.gene || '')}</td>
+        <td class="num"><a href="#/chromosome/${esc(s.chrom)}/${Math.max(0, s.pos - 250000)}-${s.pos + 250000}">chr${esc(s.chrom)}:${fmt(s.pos)}</a></td>
+        <td class="mono">${esc(s.genotype)}</td>
+        <td><span class="copies">${[0, 1].map((i) => `<span class="bead${i < s.raising_allele_copies ? ' on' : ''}">${i < s.raising_allele_copies ? '+' : '·'}</span>`).join('')}<span class="faint">${s.raising_allele_copies} of 2</span></span></td>
+        <td class="n">${pct(s.freq, 0)}</td><td class="n">${sci(s.p)}</td></tr>`).join('')}</tbody></table></div>
+    <p class="faint" style="margin-top:.8rem">All studies for this trait: <a href="#/gwas/${encodeURIComponent(d.trait)}">GWAS associations →</a></p>`;
+}
+
 // ---- sex chromosomes & lineage -----------------------------------------------------
 const confBadge = (c) => {
   const t = { high: 'High confidence', moderate: 'Moderate confidence', low: 'Low confidence' }[c] || c;
@@ -1067,6 +1165,7 @@ async function route() {
     else if (page === 'genome') await viewGenome();
     else if (page === 'chromosome') await viewChromosome((parts[1] || '1').toUpperCase(), parts[2]);
     else if (page === 'traits') await viewTraits(parts[1], params);
+    else if (page === 'explore') await (parts[1] ? viewExploreTrait(parts[1]) : viewExplore(params));
     else if (page === 'genes') await viewGenes();
     else if (page === 'lineage') await viewLineage();
     else if (page === 'gene') await viewGene(parts[1]);

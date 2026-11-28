@@ -190,6 +190,7 @@ class Session:
             "gwas_count": None if a.gwas is None else len(a.gwas),
             "pgs_count": None if a.pgs is None else len(a.pgs),
             "gene_count": len(self.genes),
+            "explore_count": None if a.trait_scores is None else len(a.trait_scores),
             "include_sensitive": self.include_sensitive,
             "tiers": TIERS, "categories": CATEGORIES,
         }
@@ -262,6 +263,47 @@ class Session:
             finally:
                 con.close()
         return out
+
+    def _category_map(self) -> dict[str, str]:
+        if getattr(self, "_cats", None) is None:
+            self._cats = {}
+            if store.db_path().exists():
+                con = store.connect()
+                self._cats = dict(con.execute("SELECT term, parent FROM efo_map"))
+                con.close()
+        return self._cats
+
+    def _category(self, trait: str) -> str:
+        cats = self._category_map()
+        t = trait.lower()
+        if t in cats:
+            return cats[t]
+        for part in t.split(", "):
+            if part in cats:
+                return cats[part]
+        return "Other trait"
+
+    def explore(self) -> dict | None:
+        scores = self.analysis.trait_scores
+        if scores is None:
+            return None
+        items = [{"trait": sc.trait, "category": self._category(sc.trait), "loci": sc.loci,
+                  "z": sc.z, "percentile": sc.percentile, "band": sc.band,
+                  "raising": sc.raising_alleles, "expected": sc.expected} for sc in scores]
+        counts: dict[str, int] = defaultdict(int)
+        for it in items:
+            counts[it["category"]] += 1
+        return {"inflation": self.analysis.score_inflation, "items": items,
+                "categories": sorted(counts.items(), key=lambda kv: -kv[1])}
+
+    def explore_trait(self, name: str) -> dict | None:
+        for sc in self.analysis.trait_scores or []:
+            if sc.trait == name:
+                return {"trait": sc.trait, "category": self._category(sc.trait), "loci": sc.loci,
+                        "z": sc.z, "percentile": sc.percentile, "band": sc.band,
+                        "raising": sc.raising_alleles, "expected": sc.expected, "snps": sc.snps,
+                        "inflation": self.analysis.score_inflation}
+        return None
 
     def lineage(self) -> dict:
         """Sex chromosomes, haplogroups and X / mitochondrial findings (cached)."""
@@ -439,6 +481,11 @@ def make_handler(app: App, port_ref: list[int]):
             if path == "/api/gwas/trait":
                 r = s.gwas_trait(q.get("name", ""))
                 return self._json(r) if r else self._error(404, "Trait not found")
+            if path == "/api/explore":
+                return self._json(s.explore())
+            if path == "/api/explore/trait":
+                r = s.explore_trait(q.get("name", ""))
+                return self._json(r) if r else self._error(404, "Trait not scored")
             if path == "/api/lineage":
                 return self._json(s.lineage())
             if path == "/api/pgs":

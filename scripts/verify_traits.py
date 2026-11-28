@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from build_proxies import API, CACHE, get_json
 
+from genebrowser import store
 from genebrowser.curated import load_traits
 
 THREE = {"Ala": "A", "Arg": "R", "Asn": "N", "Asp": "D", "Cys": "C", "Gln": "Q", "Glu": "E",
@@ -42,6 +43,55 @@ def allele_aas(rsid: str) -> dict[str, dict[str, set[str]]]:
             g.setdefault(ref, set()).add(ref_aa)
             g.setdefault(tc["variant_allele"], set()).add(alt_aa)
     return out
+
+
+COMP = {"A": "T", "T": "A", "C": "G", "G": "C"}
+
+
+def _db_checks(rule: dict, rs: str, counted: str, alleles: str, notes: list) -> int:
+    """Cross-check non-coding rules against the local GWAS Catalog / ClinVar import."""
+    eg, ec = rule.get("expect_gwas"), rule.get("expect_clinvar")
+    if not (eg or ec):
+        return 0
+    if not store.db_path().exists():
+        notes.append(" | db checks skipped (no local database)")
+        return 0
+    con = store.connect()
+    fails = 0
+    if eg:
+        # Direction-aware: does the catalog say the counted allele *raises* the trait?
+        pat = f"%{eg['trait'].lower()}%"
+        rows = con.execute(
+            "SELECT risk_allele, effect, ci_text FROM gwas WHERE rsid=? AND "
+            "(lower(mapped_trait) LIKE ? OR lower(trait) LIKE ?)", (rs, pat, pat)).fetchall()
+        palin = set(alleles.split("/")[:2]) in ({"A", "T"}, {"C", "G"})
+        same = {counted} | (set() if palin else {COMP[counted]})
+        agree = disagree = 0
+        for allele, effect, ci in rows:
+            ci = (ci or "").lower()
+            if "decrease" in ci:
+                sign = -1
+            elif "increase" in ci or (effect and effect > 1):
+                sign = 1
+            elif effect and effect < 1 and "[" in ci and "unit" not in ci:
+                sign = -1  # odds ratio below 1
+            else:
+                continue
+            up = (allele in same) == (sign > 0)
+            agree += up
+            disagree += not up
+        ok = agree > 0 and agree >= 3 * disagree
+        notes.append(f" | GWAS '{eg['trait']}': {agree} studies agree, {disagree} disagree: "
+                     + ("OK" if ok else "FAILED"))
+        fails += not ok
+    if ec:
+        rows = con.execute("SELECT significance FROM clinvar WHERE rsid=? AND alt=?",
+                           (rs, counted)).fetchall()
+        ok = any(ec["significance"].lower() in r[0].lower() for r in rows)
+        notes.append(f" | ClinVar alt {counted} '{ec['significance']}': " + ("OK" if ok else "FAILED"))
+        fails += not ok
+    con.close()
+    return fails
 
 
 def main() -> int:
@@ -73,6 +123,9 @@ def main() -> int:
                     else:
                         line += f" | expect {exp['gene']} {counted}->{exp['aa']} FAILED (VEP: {got or 'none'})"
                         failures += 1
+                notes: list[str] = []
+                failures += _db_checks(rule, rs, counted, alleles, notes)
+                line += "".join(notes)
             print(line + (f"\n{'':38}VEP {aa_txt}" if aa_txt else ""))
     print(f"\n{failures} problem(s)")
     return 1 if failures else 0

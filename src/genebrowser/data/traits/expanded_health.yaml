@@ -1,0 +1,227 @@
+# Health predispositions and carrier variants (batch 2).
+# Every rule is checked by scripts/verify_traits.py: coding variants against Ensembl VEP
+# (expect), non-coding ones against the reported allele in the GWAS Catalog (expect_gwas)
+# or ClinVar (expect_clinvar).
+
+- id: sickle_cell_hbb
+  title: Sickle cell variant (HbS)
+  category: health
+  evidence: A
+  genes: [HBB]
+  description: >
+    HbS (Glu6Val in beta-globin) makes haemoglobin stick together when oxygen is low,
+    distorting red blood cells into a sickle shape. Two copies cause sickle cell disease.
+    One copy is "sickle cell trait": usually harmless, protective against severe malaria,
+    and the reason the variant is common in people with African, Middle Eastern, Indian and
+    Mediterranean ancestry.
+  caveats: >
+    Sickle cell trait can matter in extreme exertion, dehydration or at high altitude, and
+    for family planning: two carriers have a 1 in 4 chance per pregnancy of a child with
+    sickle cell disease. A standard blood test (haemoglobin electrophoresis) confirms it.
+  rule:
+    type: allele_count
+    rsid: rs334
+    allele: A
+    expect: {gene: HBB, aa: V}
+    outcomes:
+      0: {label: HbS not detected, flag: typical}
+      1: {label: One copy (sickle cell trait / carrier), flag: notable,
+          summary: "Carriers are usually healthy. Relevant for family planning and some extreme conditions."}
+      2: {label: Two copies of HbS, flag: notable,
+          summary: "This pattern usually means sickle cell disease, which is normally diagnosed in childhood. If that's unexpected, the call is likely an error; confirm clinically."}
+
+- id: alpha1_antitrypsin_z
+  title: Alpha-1 antitrypsin, Z allele (PiZ)
+  category: health
+  evidence: A
+  genes: [SERPINA1]
+  description: >
+    Alpha-1 antitrypsin protects the lungs from the body's own enzymes. The Z variant
+    (Glu342Lys) misfolds and gets stuck in the liver, so blood levels drop. Two copies (ZZ)
+    cause alpha-1 antitrypsin deficiency, with a high risk of emphysema (especially in
+    smokers) and liver disease. About 2–4% of people of Northern European descent carry one Z.
+  caveats: >
+    One Z copy (MZ) slightly lowers levels and modestly raises lung risk in smokers. A blood
+    test of alpha-1 antitrypsin level and phenotype confirms the result.
+  rule:
+    type: allele_count
+    rsid: rs28929474
+    allele: T
+    expect: {gene: SERPINA1, aa: K}
+    outcomes:
+      0: {label: Z allele not detected, flag: typical}
+      1: {label: One Z copy (carrier, MZ), flag: notable,
+          summary: "Usually healthy. Avoiding smoking matters more than usual."}
+      2: {label: Two Z copies (ZZ), flag: notable,
+          summary: "This genotype causes alpha-1 antitrypsin deficiency. Worth confirming with a blood test and discussing with a doctor."}
+
+- id: alpha1_antitrypsin_s
+  title: Alpha-1 antitrypsin, S allele (PiS)
+  category: health
+  evidence: A
+  genes: [SERPINA1]
+  description: >
+    The S variant (Glu264Val) mildly reduces alpha-1 antitrypsin levels. On its own it rarely
+    causes problems, but combined with a Z allele (SZ) it can lead to deficiency. Most common
+    in Iberia.
+  rule:
+    type: allele_count
+    rsid: rs17580
+    allele: A
+    expect: {gene: SERPINA1, aa: V}
+    outcomes:
+      0: {label: S allele not detected, flag: typical}
+      1: {label: One S copy (MS), flag: typical, summary: "Mildly lower levels; usually of no consequence unless you also carry Z."}
+      2: {label: Two S copies (SS), flag: notable, summary: "Moderately reduced levels; generally mild."}
+
+- id: prothrombin_g20210a
+  title: Prothrombin G20210A (blood clotting)
+  category: health
+  evidence: A
+  genes: [F2]
+  description: >
+    This variant raises blood levels of prothrombin, a clotting factor, and is the second most
+    common inherited cause of increased venous clot risk after Factor V Leiden. About 2% of
+    people of European descent carry one copy.
+  caveats: >
+    Most carriers never have a clot. Risk adds up with oestrogen-containing contraceptives,
+    pregnancy, surgery, immobility and Factor V Leiden.
+  rule:
+    type: allele_count
+    rsid: rs1799963
+    allele: A
+    expect_gwas: {trait: venous thromboembolism}
+    outcomes:
+      0: {label: Not detected, flag: typical}
+      1: {label: One copy of prothrombin G20210A, flag: notable,
+          summary: "Several-fold higher relative risk of venous clots; absolute risk stays low for most people. Worth mentioning to a doctor."}
+      2: {label: Two copies, flag: notable, summary: "Rare; substantially increased clot risk. Confirm clinically."}
+
+- id: lipoprotein_a
+  title: Lipoprotein(a) level (LPA)
+  category: health
+  evidence: A
+  genes: [LPA]
+  description: >
+    Lipoprotein(a), or Lp(a), is an LDL-like particle whose level is about 90% genetic and
+    barely changes with diet or exercise. High Lp(a) is an independent risk factor for heart
+    attack, stroke and aortic valve stenosis. This marker is one of the strongest common
+    predictors of high Lp(a) in people of European ancestry.
+  caveats: >
+    Lp(a) is mostly set by the number of "kringle" repeats in LPA, which chips can't count.
+    A single blood test measures Lp(a) directly, and many guidelines now suggest everyone
+    has it measured once.
+  rule:
+    type: allele_count
+    rsid: rs10455872
+    allele: G
+    expect_gwas: {trait: lipoprotein A}
+    outcomes:
+      0: {label: No high-Lp(a) allele at this marker, flag: typical}
+      1: {label: One high-Lp(a) allele, flag: notable, summary: "Associated with substantially higher average Lp(a). A one-off blood test would tell you your actual level."}
+      2: {label: Two high-Lp(a) alleles, flag: notable, summary: "Associated with high Lp(a). A one-off blood test would tell you your actual level."}
+
+- id: pcsk9_r46l
+  title: Lower LDL cholesterol (PCSK9 R46L)
+  category: health
+  evidence: A
+  genes: [PCSK9]
+  description: >
+    PCSK9 destroys the liver's LDL receptors. The R46L variant weakens PCSK9, so more
+    receptors remain to clear LDL ("bad") cholesterol from the blood. Carriers have lower
+    lifelong LDL and fewer heart attacks. This natural experiment helped inspire PCSK9-blocking drugs.
+  rule:
+    type: allele_count
+    rsid: rs11591147
+    allele: T
+    expect: {gene: PCSK9, aa: L}
+    outcomes:
+      0: {label: R46L not present, flag: typical}
+      1: {label: One copy of the LDL-lowering R46L variant, flag: notable, summary: "Associated with lower LDL cholesterol and lower coronary risk."}
+      2: {label: Two copies of R46L, flag: notable, summary: "Rare; associated with markedly lower LDL cholesterol."}
+
+- id: cad_9p21
+  title: Coronary artery disease tendency (9p21)
+  category: health
+  evidence: B
+  genes: [CDKN2B-AS1]
+  description: >
+    The 9p21 region was the first and is still one of the strongest common genetic signals
+    for coronary artery disease. Each copy of the risk allele raises relative risk by roughly
+    1.2–1.3x. Its effect seems to work through artery wall biology rather than cholesterol.
+  caveats: >
+    About a quarter of people of European ancestry carry two copies. Blood pressure, LDL,
+    smoking and diabetes matter far more, and a polygenic score captures much more of the
+    genetic side.
+  rule:
+    type: allele_count
+    rsid: rs1333049
+    allele: C
+    expect_gwas: {trait: coronary artery}
+    outcomes:
+      0: {label: No 9p21 risk alleles, flag: typical}
+      1: {label: One 9p21 risk allele, flag: typical}
+      2: {label: Two 9p21 risk alleles, flag: notable, summary: "Modestly higher average coronary risk (about 1.5x relative to no copies)."}
+
+- id: urate_abcg2
+  title: Uric acid & gout tendency (ABCG2 Q141K)
+  category: health
+  evidence: A
+  genes: [ABCG2]
+  description: >
+    ABCG2 pumps uric acid out through the gut and kidneys. The Q141K variant halves its
+    activity, raising blood urate and the risk of gout; it's one of the largest single genetic
+    effects on gout. Very common in East Asian populations. ABCG2 also exports some drugs,
+    notably rosuvastatin, so carriers reach higher statin levels.
+  rule:
+    type: allele_count
+    rsid: rs2231142
+    allele: T
+    expect: {gene: ABCG2, aa: K}
+    outcomes:
+      0: {label: Q141K not present, flag: typical}
+      1: {label: One copy of Q141K, flag: notable, summary: "Higher average uric acid; gout risk raised roughly 1.7x."}
+      2: {label: Two copies of Q141K, flag: notable, summary: "Higher uric acid and gout risk; also higher rosuvastatin exposure."}
+
+- id: celiac_hla_dq25
+  title: Celiac disease susceptibility (HLA-DQ2.5 tag)
+  category: health
+  evidence: B
+  genes: [HLA-DQA1, HLA-DQB1]
+  description: >
+    Almost everyone with celiac disease carries HLA-DQ2.5 or DQ8. This SNP tags DQ2.5. The
+    association is very strong, but around 30% of people of European descent carry DQ2.5 and
+    only a few percent of them develop celiac disease, so a positive result mostly says "can't
+    be ruled out genetically".
+  caveats: >
+    Tag SNPs approximate HLA types and work best in Europeans. A negative result is more
+    informative than a positive one. Diagnosis needs blood tests while eating gluten.
+  rule:
+    type: allele_count
+    rsid: rs2187668
+    allele: T
+    expect_gwas: {trait: celiac}
+    outcomes:
+      0: {label: DQ2.5 tag not detected, flag: typical, summary: "Makes DQ2.5 unlikely (DQ8, not tested here, can also underlie celiac disease)."}
+      1: {label: One DQ2.5 tag allele, flag: info, summary: "Common; most carriers never develop celiac disease."}
+      2: {label: Two DQ2.5 tag alleles, flag: info, summary: "Higher relative risk, though most people with this genotype still don't develop celiac disease."}
+
+- id: nicotine_chrna5
+  title: Nicotine dependence & smoking intensity (CHRNA5)
+  category: behavior
+  evidence: A
+  genes: [CHRNA5]
+  description: >
+    CHRNA5 encodes part of a nicotine receptor in the brain. The D398N variant dulls the
+    aversive signal from high nicotine doses. Smokers who carry it smoke slightly more
+    cigarettes per day, find quitting harder and have a higher lung cancer and COPD risk. For
+    non-smokers the effect is minimal.
+  rule:
+    type: allele_count
+    rsid: rs16969968
+    allele: A
+    expect: {gene: CHRNA5, aa: N}
+    outcomes:
+      0: {label: No copies of D398N, flag: typical}
+      1: {label: One copy of D398N, flag: info, summary: "In smokers, associated with slightly heavier smoking."}
+      2: {label: Two copies of D398N, flag: notable, summary: "In smokers, associated with heavier smoking, harder quitting and higher lung cancer risk."}

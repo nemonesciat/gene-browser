@@ -218,7 +218,22 @@ def _hfe(genome: Genome) -> str | None:
     return "none"
 
 
+def _mc1r(genome: Genome) -> str | None:
+    """Count strong MC1R 'R' alleles: R151C (rs1805007 T), R160W (rs1805008 T), D294H (rs1805009 C)."""
+    total, seen = 0, 0
+    for rs, allele in (("rs1805007", "T"), ("rs1805008", "T"), ("rs1805009", "C")):
+        c = genome.get(rs)
+        if c is None or not c.is_snv:
+            continue
+        seen += 1
+        total += c.alleles.count(allele) if len(c.alleles) == 2 else 2 * (allele in c.alleles)
+    if seen < 2:
+        return None
+    return "0" if total == 0 else "1" if total == 1 else "2+"
+
+
 HAPLOTYPE_HANDLERS: dict[str, Callable[[Genome], str | None]] = {
     "apoe": _apoe,
     "hfe": _hfe,
+    "mc1r": _mc1r,
 }

@@ -1,0 +1,254 @@
+# Pharmacogenomics, metabolism, senses and physical traits (batch 2).
+# Never change a medication based on these. Confirm with a clinical test.
+
+- id: dpyd_star2a
+  title: Fluorouracil / capecitabine toxicity (DPYD*2A)
+  category: drug_response
+  evidence: A
+  genes: [DPYD]
+  description: >
+    DPYD breaks down fluoropyrimidine chemotherapy (5-FU, capecitabine). DPYD*2A, a splice
+    variant, destroys enzyme activity from that copy. Carriers given a standard dose can have
+    severe, sometimes fatal toxicity. Guidelines (CPIC, and in Europe the EMA) recommend
+    testing before treatment and reducing the dose for carriers.
+  caveats: Rare (about 1% of Europeans carry it), so a chip call must be confirmed clinically.
+  rule:
+    type: allele_count
+    rsid: rs3918290
+    allele: T
+    expect_clinvar: {significance: drug response}
+    outcomes:
+      0: {label: DPYD*2A not detected, flag: typical}
+      1: {label: One copy of DPYD*2A, flag: notable, summary: "Clinically important if fluoropyrimidine chemotherapy is ever considered. Confirm with a clinical test."}
+      2: {label: Two copies of DPYD*2A, flag: notable, summary: "Fluoropyrimidines are generally avoided with this genotype. Confirm clinically."}
+  references:
+    - {title: "CPIC guideline for fluoropyrimidines and DPYD", url: "https://cpicpgx.org/guidelines/"}
+
+- id: dpyd_d949v
+  title: Fluorouracil / capecitabine toxicity (DPYD D949V)
+  category: drug_response
+  evidence: A
+  genes: [DPYD]
+  description: >
+    DPYD c.2846A>T (Asp949Val) reduces DPYD activity by about half for that copy. Like
+    DPYD*2A, it is part of pre-chemotherapy testing guidelines.
+  caveats: Rare; confirm clinically.
+  rule:
+    type: allele_count
+    rsid: rs67376798
+    allele: A
+    expect: {gene: DPYD, aa: V}
+    outcomes:
+      0: {label: D949V not detected, flag: typical}
+      1: {label: One copy of D949V, flag: notable, summary: "Relevant if fluoropyrimidine chemotherapy is ever considered; dose reduction is typical."}
+      2: {label: Two copies of D949V, flag: notable, summary: "Confirm clinically before any fluoropyrimidine treatment."}
+
+- id: tpmt_star3c
+  title: Thiopurine sensitivity (TPMT*3C)
+  category: drug_response
+  evidence: A
+  genes: [TPMT]
+  description: >
+    TPMT inactivates thiopurine drugs (azathioprine, mercaptopurine, thioguanine), used for
+    autoimmune disease, transplants and leukaemia. Reduced TPMT means drug builds up and can
+    suppress the bone marrow. TPMT*3C (Tyr240Cys) is the most common deficient allele in East
+    Asian and African populations; in Europeans it usually occurs together with *3B as TPMT*3A.
+  rule:
+    type: allele_count
+    rsid: rs1142345
+    allele: C
+    expect: {gene: TPMT, aa: C}
+    outcomes:
+      0: {label: TPMT*3C variant not detected, flag: typical}
+      1: {label: One copy (likely intermediate TPMT activity), flag: notable, summary: "Lower thiopurine doses are typical for intermediate metabolizers."}
+      2: {label: Two copies (possibly low TPMT activity), flag: notable, summary: "Standard thiopurine doses can be dangerous. Clinical TPMT testing is routine before treatment."}
+  references:
+    - {title: "CPIC guideline for thiopurines (TPMT, NUDT15)", url: "https://cpicpgx.org/guidelines/"}
+
+- id: tpmt_star3b
+  title: Thiopurine sensitivity (TPMT*3B)
+  category: drug_response
+  evidence: A
+  genes: [TPMT]
+  description: >
+    TPMT Ala154Thr. On its own it is *3B; together with *3C on the same copy it forms *3A, the
+    most common low-activity TPMT allele in Europeans. Chips can't phase them, so carrying
+    both usually (but not always) means one *3A copy.
+  rule:
+    type: allele_count
+    rsid: rs1800460
+    allele: T
+    expect: {gene: TPMT, aa: T}
+    outcomes:
+      0: {label: TPMT*3B variant not detected, flag: typical}
+      1: {label: One copy, flag: notable, summary: "Likely intermediate TPMT activity (often as *3A together with *3C)."}
+      2: {label: Two copies, flag: notable, summary: "Possibly low TPMT activity; confirm clinically before thiopurines."}
+
+- id: nudt15_r139c
+  title: Thiopurine sensitivity (NUDT15 R139C)
+  category: drug_response
+  evidence: A
+  genes: [NUDT15]
+  description: >
+    NUDT15 also inactivates thiopurines. R139C (NUDT15*3) is common in East Asian and Hispanic
+    populations and explains much of thiopurine intolerance there. Guidelines combine TPMT
+    and NUDT15 for dosing.
+  rule:
+    type: allele_count
+    rsid: rs116855232
+    allele: T
+    expect: {gene: NUDT15, aa: C}
+    outcomes:
+      0: {label: R139C not detected, flag: typical}
+      1: {label: One copy (intermediate NUDT15 activity), flag: notable}
+      2: {label: Two copies (low NUDT15 activity), flag: notable, summary: "Standard thiopurine doses carry a high risk of bone marrow suppression."}
+
+- id: hla_b5701_tag
+  title: Abacavir hypersensitivity (HLA-B*57:01 tag)
+  category: drug_response
+  evidence: B
+  genes: [HCP5, HLA-B]
+  description: >
+    HLA-B*57:01 carriers can have a severe, potentially fatal hypersensitivity reaction to the
+    HIV drug abacavir, so HLA-B*57:01 testing is mandatory before prescribing it. It is also
+    linked to liver injury from flucloxacillin and, intriguingly, to natural control of HIV.
+    This SNP in HCP5 travels with B*57:01 in most people of European ancestry.
+  caveats: >
+    A tag SNP is not an HLA type; it misses some carriers and gives some false positives,
+    especially outside European populations. Clinical HLA-B*57:01 testing is required anyway
+    before abacavir.
+  rule:
+    type: allele_count
+    rsid: rs2395029
+    allele: G
+    expect_gwas: {trait: HIV}
+    outcomes:
+      0: {label: B*57:01 tag not detected, flag: typical}
+      1: {label: B*57:01 tag present, flag: notable, summary: "Suggests you may carry HLA-B*57:01. Mention it if abacavir or flucloxacillin is ever considered."}
+      2: {label: Two copies of the B*57:01 tag, flag: notable, summary: "Suggests HLA-B*57:01. Mention it if abacavir or flucloxacillin is ever considered."}
+
+- id: gilbert_ugt1a1
+  title: Gilbert's syndrome tendency (UGT1A1)
+  category: metabolism
+  evidence: A
+  genes: [UGT1A1]
+  description: >
+    UGT1A1 clears bilirubin, the yellow breakdown product of red blood cells. Reduced activity
+    (usually the UGT1A1*28 promoter repeat, which this SNP tags) causes Gilbert's syndrome:
+    harmless, mildly raised bilirubin, sometimes with slight yellowing of the eyes when
+    fasting, ill or stressed. About 5–10% of people have it. It also slows clearance of the
+    cancer drug irinotecan.
+  caveats: >
+    Gilbert's syndrome is benign. Mildly high bilirubin on a routine blood test is the usual
+    way people discover it.
+  rule:
+    type: allele_count
+    rsid: rs887829
+    allele: T
+    expect_gwas: {trait: bilirubin}
+    outcomes:
+      0: {label: Typical bilirubin clearance, flag: typical}
+      1: {label: One reduced-function copy, flag: typical, summary: "Slightly higher average bilirubin."}
+      2: {label: Two reduced-function copies (Gilbert's pattern), flag: notable, summary: "Likely mildly raised bilirubin (Gilbert's syndrome), which is harmless. Relevant for irinotecan dosing."}
+
+- id: vitamin_d_gc
+  title: Vitamin D levels (GC, vitamin D binding protein)
+  category: metabolism
+  evidence: B
+  genes: [GC]
+  description: >
+    GC encodes vitamin D binding protein. This variant is one of the strongest genetic
+    influences on blood vitamin D (25-hydroxyvitamin D) levels: each G allele lowers the
+    average level a little.
+  caveats: Sunlight, skin pigmentation, season, latitude, diet and supplements matter much more.
+  rule:
+    type: allele_count
+    rsid: rs2282679
+    allele: G
+    expect_gwas: {trait: vitamin D deficiency}
+    outcomes:
+      0: {label: No lower-vitamin-D alleles at this marker, flag: typical}
+      1: {label: One lower-vitamin-D allele, flag: typical}
+      2: {label: Two lower-vitamin-D alleles, flag: info, summary: "Slightly lower average vitamin D levels; a blood test shows your actual level."}
+
+- id: secretor_fut2
+  title: Secretor status, norovirus & B12 (FUT2)
+  category: health
+  evidence: A
+  genes: [FUT2]
+  description: >
+    FUT2 puts blood-group sugars into saliva, mucus and the gut lining. About 20% of people of
+    European and African descent carry two copies of the W143X stop variant and are
+    "non-secretors". Non-secretors are largely resistant to the most common norovirus strains
+    (the "winter vomiting bug"), have different gut bacteria, slightly higher vitamin B12
+    levels, and a somewhat higher risk of Crohn's disease.
+  rule:
+    type: allele_count
+    rsid: rs601338
+    allele: A
+    expect: {gene: FUT2, aa: "*"}
+    outcomes:
+      0: {label: Secretor, flag: typical}
+      1: {label: Secretor (one non-secretor allele), flag: typical}
+      2: {label: Non-secretor, flag: info, summary: "Likely resistant to the most common norovirus strains."}
+
+- id: bitter_taste_tas2r38
+  title: Bitter taste perception (TAS2R38)
+  category: sensory
+  evidence: A
+  genes: [TAS2R38]
+  description: >
+    TAS2R38 is a bitter taste receptor and a textbook example of a genetic taste difference.
+    People with the "PAV" form taste the bitter compounds PTC and PROP strongly, and often find
+    broccoli, Brussels sprouts, kale, grapefruit, tonic water or dark beer more bitter.
+    "AVI/AVI" people barely taste them. This marker (Pro49Ala) is the main determinant of
+    which form you have.
+  caveats: Other bitter receptors, culture and habit all shape what tastes good to you.
+  rule:
+    type: allele_count
+    rsid: rs713598
+    allele: G
+    expect: {gene: TAS2R38, aa: P}
+    outcomes:
+      0: {label: Likely non-taster of PTC/PROP bitterness, flag: info}
+      1: {label: Likely medium taster, flag: info}
+      2: {label: Likely strong bitter taster (supertaster tendency), flag: info}
+
+- id: skin_slc24a5
+  title: Skin pigmentation (SLC24A5)
+  category: physical
+  evidence: A
+  genes: [SLC24A5]
+  description: >
+    SLC24A5 helps make melanin. The Ala111Thr variant reduces pigmentation and is one of the
+    largest single genetic effects on skin colour. Its lighter-skin allele is nearly universal
+    in Europe and common in the Middle East and South Asia, and rare in East Asia and sub-Saharan
+    Africa.
+  rule:
+    type: allele_count
+    rsid: rs1426654
+    allele: A
+    expect: {gene: SLC24A5, aa: T}
+    outcomes:
+      0: {label: No copies of the lighter-pigmentation allele, flag: info}
+      1: {label: One copy of the lighter-pigmentation allele, flag: info}
+      2: {label: Two copies of the lighter-pigmentation allele, flag: info}
+
+- id: skin_slc45a2
+  title: Skin, hair & eye pigmentation (SLC45A2)
+  category: physical
+  evidence: A
+  genes: [SLC45A2]
+  description: >
+    SLC45A2 Leu374Phe is another major pigmentation variant. The Phe allele, common in Europe
+    and rare elsewhere, is associated with lighter skin, hair and eyes and with more sun
+    sensitivity.
+  rule:
+    type: allele_count
+    rsid: rs16891982
+    allele: G
+    expect: {gene: SLC45A2, aa: F}
+    outcomes:
+      0: {label: No copies of the lighter-pigmentation allele, flag: info}
+      1: {label: One copy of the lighter-pigmentation allele, flag: info}
+      2: {label: Two copies of the lighter-pigmentation allele, flag: info}

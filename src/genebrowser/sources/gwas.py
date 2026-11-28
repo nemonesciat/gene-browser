@@ -19,6 +19,8 @@ from . import download, open_text, to_float
 URL = ("https://ftp.ebi.ac.uk/pub/databases/gwas/releases/latest/"
        "gwas-catalog-associations_ontology-annotated-full.zip")
 LICENSE = "EMBL-EBI terms of use; cite the GWAS Catalog. https://www.ebi.ac.uk/about/terms-of-use"
+EFO_URL = ("https://ftp.ebi.ac.uk/pub/databases/gwas/releases/latest/"
+           "gwas-efo-trait-mappings.tsv")
 
 GENOME_WIDE = 5e-8
 _RISK = re.compile(r"^(rs\d+)-([ACGT])$")
@@ -52,7 +54,29 @@ def import_file(path: Path, con: sqlite3.Connection, max_p: float = GENOME_WIDE)
     return n
 
 
+def import_categories(path: Path, con: sqlite3.Connection) -> int:
+    """GWAS Catalog trait -> parent category ('Cardiovascular disease', 'Body measurement' ...)."""
+    con.execute("DELETE FROM efo_map")
+    rows = {}
+    with open_text(path) as fh:
+        for r in csv.DictReader(fh, delimiter="	"):
+            term, parent = (r.get("EFO term") or "").strip().lower(), (r.get("Parent term") or "").strip()
+            if term and parent:
+                rows.setdefault(term, parent)
+    con.executemany("INSERT INTO efo_map VALUES (?,?)", rows.items())
+    store.record_source(con, "gwas_categories", len(rows), path.name, LICENSE)
+    return len(rows)
+
+
+def fetch_categories(con: sqlite3.Connection) -> int:
+    dest = store.downloads_dir() / "gwas_efo_trait_mappings.tsv"
+    download(EFO_URL, dest)
+    return import_categories(dest, con)
+
+
 def fetch(con: sqlite3.Connection) -> int:
     dest = store.downloads_dir() / "gwas_catalog_associations.zip"
     download(URL, dest)
-    return import_file(dest, con)
+    n = import_file(dest, con)
+    fetch_categories(con)
+    return n

@@ -126,11 +126,15 @@ def db_status():
 
 
 @db.command("fetch")
-@click.argument("source", type=click.Choice(["clinvar", "gwas", "lineage", "all"]))
+@click.argument("source", type=click.Choice(["clinvar", "gwas", "lineage", "categories", "all"]))
 def db_fetch(source):
-    """Download public databases: ClinVar, the GWAS Catalog, lineage trees (mtDNA / Y)."""
+    """Download public databases: ClinVar, the GWAS Catalog (+ trait categories), lineage trees."""
     from . import lineage
     from .sources import clinvar, gwas
+    if source == "categories":
+        n = gwas.fetch_categories(store.connect())
+        click.secho(f"Imported {n:,} GWAS trait categories.", fg="green", err=True)
+        return
     if source in ("lineage", "all"):
         click.echo("Fetching mtDNA (PhyloTree 17) and Y (ISOGG via yhaplo) trees", err=True)
         try:

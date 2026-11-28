@@ -259,3 +259,17 @@ table.data td.n, table.data td.num, table.data td.mono { overflow-wrap: normal; 
 table.data td:first-child .tier { white-space: nowrap; }
 .card .top .t { flex: 1 1 auto; }
 .gt { white-space: nowrap; }
+
+/* trait explorer */
+.zstrip { position: relative; display: inline-block; width: 180px; height: 12px; vertical-align: middle;
+  background: var(--surface-2); border-radius: 6px; }
+.zstrip.wide { width: 100%; height: 16px; border-radius: 8px; }
+.zstrip i { position: absolute; top: 2px; bottom: 2px; width: 1px; background: var(--line); }
+.zstrip i.mid { left: 50%; background: var(--text-muted); }
+.zstrip b { position: absolute; top: 50%; width: 12px; height: 12px; border-radius: 50%; transform: translate(-50%, -50%);
+  background: var(--series-1); border: 2px solid var(--surface-1); box-sizing: content-box; }
+.zstrip.wide b { width: 14px; height: 14px; }
+.striplabels { display: flex; justify-content: space-between; font-size: .75rem; color: var(--text-muted); margin-top: .25rem; }
+td.band { white-space: nowrap; color: var(--text-secondary); }
+td.band-higher, td.band-lower { color: var(--text-primary); font-weight: 600; }
+.filters select { padding: .35rem .5rem; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-1); margin-left: .3rem; }

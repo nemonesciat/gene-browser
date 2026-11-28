@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS gwas (
     p_value REAL, effect REAL, ci_text TEXT, risk_freq REAL, pubmed TEXT, study TEXT
 );
 CREATE INDEX IF NOT EXISTS gwas_rsid ON gwas(rsid);
+CREATE TABLE IF NOT EXISTS efo_map (term TEXT PRIMARY KEY, parent TEXT);
 CREATE TABLE IF NOT EXISTS pgs_scores (
     pgs_id TEXT PRIMARY KEY, name TEXT, trait TEXT, weight_type TEXT,
     build TEXT, variants INTEGER, citation TEXT

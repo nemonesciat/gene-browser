@@ -23,7 +23,10 @@ labels about how strong that science is.
 - **Interactive local app** (`genebrowser serve`): a dashboard with charts, a clickable
   **genome map** you can zoom chromosome by chromosome, searchable **trait** and **gene** lists,
   an **SNP lookup**, and explorers for ClinVar, GWAS associations and polygenic scores.
-- **Curated traits** with an **evidence grade (A–D)** on every result, covering metabolism
+- **Trait explorer**: every GWAS Catalog trait with at least 5 independent signals on your chip
+  (about 1,500 traits on a typical AncestryDNA file), grouped into categories, with where you sit
+  relative to an average person. Clearly labelled exploratory and calibrated across traits.
+- **50+ curated traits** with an **evidence grade (A–D)** on every result, covering metabolism
   (lactose, alcohol, caffeine, folate), drug response (CYP2C19, CYP2C9, VKORC1, SLCO1B1), health
   predispositions (Factor V Leiden, HFE, APOE*), physical traits, fitness, senses and the popular
   "personality genes" (honestly graded as speculative).
@@ -75,7 +78,7 @@ Optional: download public databases (a one-off, a few hundred MB, stored in `~/.
 
 ```bash
 genebrowser db fetch clinvar          # NCBI ClinVar (public domain)
-genebrowser db fetch gwas             # NHGRI-EBI GWAS Catalog
+genebrowser db fetch gwas             # NHGRI-EBI GWAS Catalog (+ trait categories)
 genebrowser db fetch lineage          # mtDNA + Y haplogroup trees (~3 MB)
 genebrowser db pgs PGS000001          # any polygenic score by PGS Catalog ID
 genebrowser db status

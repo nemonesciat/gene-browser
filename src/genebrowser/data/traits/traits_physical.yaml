@@ -18,23 +18,29 @@
       AA: {label: Likely brown eyes, flag: info}
 
 - id: red_hair_mc1r
-  title: Red hair & freckling (MC1R R151C)
+  title: Red hair, freckles & sun sensitivity (MC1R)
   category: physical
-  evidence: B
+  evidence: A
   genes: [MC1R]
   description: >
-    MC1R variants switch pigment production from dark eumelanin to red/yellow pheomelanin.
-    R151C is one of the main "red hair" variants.
-  caveats: Red hair usually needs two MC1R variants, and other common ones (R160W, D294H) are not checked here.
+    MC1R is the switch between dark eumelanin and red/yellow pheomelanin. Three strong
+    "R" variants (R151C, R160W, D294H) are counted here together. Most red-haired people carry
+    two R alleles (one on each copy); one R allele typically means more freckles, fairer skin
+    and burning more easily, even with brown hair.
+  caveats: >
+    Several weaker MC1R variants and other genes also matter, and chips can't tell whether two R
+    alleles are on the same or different copies. Two R alleles on different copies is far more
+    common.
   rule:
-    type: allele_count
-    rsid: rs1805007
-    allele: T
-    expect: {gene: MC1R, aa: C}  # verified with scripts/verify_traits.py
+    type: haplotype
+    handler: mc1r
+    rsids: [rs1805007, rs1805008, rs1805009]
     outcomes:
-      0: {label: R151C not present, flag: info}
-      1: {label: One R151C copy (more freckling / sun sensitivity likely), flag: info}
-      2: {label: Two R151C copies (red hair likely), flag: info}
+      "0": {label: No strong MC1R red-hair variants, flag: info}
+      "1": {label: One MC1R red-hair variant, flag: info,
+            summary: "More freckling and sun sensitivity are likely; red hair is uncommon with one variant."}
+      "2+": {label: Two or more MC1R red-hair variants, flag: info,
+             summary: "Red or strawberry-blond hair, freckles and easy sunburn are likely."}
 
 - id: earwax_abcc11
   title: Earwax type & body odour (ABCC11)
