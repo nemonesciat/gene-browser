@@ -38,3 +38,6 @@ Thumbs.db
 
 # Local Claude Code settings
 .claude/
+
+# Personal raw data folder (never commit)
+dna/
