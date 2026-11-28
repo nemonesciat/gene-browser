@@ -846,7 +846,7 @@ function equalEarth(lon, lat) {
   const y = t * (A1 + A2 * t2 + t6 * (A3 + A4 * t2));
   return [x, y];
 }
-const ancState = { layer: 'origins', variant: null, mt: true, y: true, t: 600, story: null };
+const ancState = { layer: 'origins', variant: null, mt: true, y: true, t: 600, story: null, ancient: false, langs: false, land: false };
 
 async function viewOrigins() {
   const [d, w, story] = await Promise.all([api('/api/origins'), world(), api('/api/story').catch(() => null)]);
@@ -886,15 +886,20 @@ async function viewOrigins() {
     </div>`}
     <div class="panel" style="margin-top:1rem">
       <div class="maptools">
-        <div class="seg" role="tablist">
-          ${[['origins', 'Your origins'], ['history', 'Human history'], ['selection', 'Selection stories'], ['variant', 'A variant around the world'], ['studies', 'Where GWAS participants came from']]
-            .map(([k, n]) => `<button class="${ancState.layer === k ? 'on' : ''}" data-layer="${k}">${n}</button>`).join('')}</div>
+        <label class="lyr">Map shows <select id="lsel">${[['origins', 'Your origins'], ['history', 'Human history (time slider)'], ['archaic', 'Neanderthal & Denisovan DNA'],
+            ['selection', 'Selection stories'], ['variant', 'A variant around the world'], ['studies', 'Where GWAS participants came from']]
+            .map(([k, n]) => `<option value="${k}" ${ancState.layer === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         ${d.paths.mt ? `<label><input type="checkbox" id="lmt" ${ancState.mt ? 'checked' : ''}> Maternal line (${esc(d.paths.mt.haplogroup)})</label>` : ''}
         ${d.paths.y ? `<label><input type="checkbox" id="ly" ${ancState.y ? 'checked' : ''}> Paternal line (${esc(d.paths.y.haplogroup)})</label>` : ''}
         <select id="ssel" style="${ancState.layer === 'selection' ? '' : 'display:none'}">${(story && story.stories || []).map((s2) =>
           `<option value="${esc(s2.rsid)}" ${s2.rsid === ancState.story ? 'selected' : ''}>${esc(s2.title)}</option>`).join('')}</select>
         <select id="vsel" style="${ancState.layer === 'variant' ? '' : 'display:none'}">${d.variants.map((v) =>
           `<option value="${esc(v.rsid)}" ${v.rsid === ancState.variant ? 'selected' : ''}>${esc(v.title)}${v.your_copies ? ' (you carry it)' : ''}</option>`).join('')}</select>
+      </div>
+      <div class="maptools overlays"><span class="faint">Overlays:</span>
+        <label><input type="checkbox" id="oanc" ${ancState.ancient ? 'checked' : ''}> Famous ancient genomes</label>
+        <label><input type="checkbox" id="oland" ${ancState.land ? 'checked' : ''}> Ice Age land bridges</label>
+        <label><input type="checkbox" id="olang" ${ancState.langs ? 'checked' : ''}> Language families</label>
       </div>
       <div id="timebar" style="${ancState.layer === 'history' ? '' : 'display:none'}">
         <input type="range" id="tslider" min="0" max="1000" value="${ancState.t}" aria-label="Years ago">
@@ -918,11 +923,13 @@ async function viewOrigins() {
       <p class="faint" style="font-size:.8rem">External sites; Gene Browser isn't affiliated with them and sends them nothing about you.</p></div>`;
 
   const redraw = () => drawMap($('#map'), w, d);
-  $$('.seg button').forEach((b) => b.addEventListener('click', () => {
-    ancState.layer = b.dataset.layer; $$('.seg button').forEach((x) => x.classList.toggle('on', x === b));
+  $('#lsel').addEventListener('change', (e) => {
+    ancState.layer = e.target.value;
     $('#vsel').style.display = ancState.layer === 'variant' ? '' : 'none';
     $('#ssel').style.display = ancState.layer === 'selection' ? '' : 'none';
-    $('#timebar').style.display = ancState.layer === 'history' ? '' : 'none'; redraw(); }));
+    $('#timebar').style.display = ancState.layer === 'history' ? '' : 'none'; redraw(); });
+  [['oanc', 'ancient'], ['oland', 'land'], ['olang', 'langs']].forEach(([id, key]) => {
+    $('#' + id).onchange = (e) => { ancState[key] = e.target.checked; redraw(); }; });
   $('#ssel').onchange = (e) => { ancState.story = e.target.value; redraw(); };
   $('#tslider').addEventListener('input', (e) => { ancState.t = +e.target.value; redraw(); });
   if ($('#lmt')) $('#lmt').onchange = (e) => { ancState.mt = e.target.checked; redraw(); };
@@ -1008,6 +1015,24 @@ function drawMap(el, w, d) {
       $('#mapnote').textContent = `${v.title}: frequency of the ${v.allele} allele (${v.rsid}) in each 1000 Genomes population. Numbers are percent. ${v.your_copies == null ? '' : `You carry ${v.your_copies} cop${v.your_copies === 1 ? 'y' : 'ies'}.`}`;
     }
     legendItems.push({ label: 'Circle area = allele frequency', color: 'var(--series-1)' });
+  } else if (ancState.layer === 'archaic') {
+    const ov = d.overlays;
+    ov.archaic.forEach((a) => {
+      const [x, y] = P(a.lon, a.lat), nm = (a.neanderthal[0] + a.neanderthal[1]) / 2, dn = (a.denisovan[0] + a.denisovan[1]) / 2;
+      const tip = esc(`<b>${esc(a.region)}</b>Neanderthal: ${a.neanderthal[0]}–${a.neanderthal[1]}% of the genome<br>Denisovan: ${a.denisovan[0]}–${a.denisovan[1]}%`);
+      s += `<circle cx="${x - 9}" cy="${y}" r="${3 + Math.sqrt(nm) * 9}" fill="var(--series-2)" fill-opacity=".8" stroke="var(--surface-1)" stroke-width="1.5" data-tip="${tip}"/>`;
+      s += `<circle cx="${x + 9}" cy="${y}" r="${3 + Math.sqrt(dn) * 9}" fill="var(--series-3)" fill-opacity=".8" stroke="var(--surface-1)" stroke-width="1.5" data-tip="${tip}"/>`;
+    });
+    ov.archaic_sites.forEach((site) => {
+      const [x, y] = P(site.lon, site.lat);
+      s += `<path d="M${x},${y - 7}L${x + 6},${y + 5}L${x - 6},${y + 5}Z" fill="${site.who === 'neanderthal' ? 'var(--series-2)' : 'var(--series-3)'}" stroke="var(--text-primary)" stroke-width="1"
+        data-tip="${esc(`<b>${esc(site.name)}</b>~${fmtYears(site.years[0])}–${fmtYears(site.years[1])} years ago<br>${esc(site.text)}<br><span class="faint">${esc(site.source)}</span>`)}"/>`;
+    });
+    legendItems.push({ label: 'Neanderthal DNA (circle) / site (triangle)', color: 'var(--series-2)' }, { label: 'Denisovan DNA (circle) / site (triangle)', color: 'var(--series-3)' });
+    $('#mapnote').textContent = 'Circle area = typical share of the genome from each archaic group (hover for ranges). ' + ov.archaic_note;
+    $('#mapside').innerHTML = `<p class="muted" style="margin:0">Everyone outside Africa carries a little Neanderthal DNA from encounters roughly 50,000 years ago; people in New Guinea,
+      Australia and the Philippines also carry substantial Denisovan DNA. Some of these inherited pieces still matter today, for example Tibetans' high-altitude EPAS1 variant (Denisovan)
+      and immune-gene variants. Your own file can't measure your exact percentage; chip markers aren't chosen to detect archaic segments.</p>`;
   } else if (ancState.layer === 'selection' && d.story) {
     const st2 = d.story.stories.find((x) => x.rsid === ancState.story) || d.story.stories[0];
     if (st2) {
@@ -1074,6 +1099,34 @@ function drawMap(el, w, d) {
     const [lx, ly] = xy[xy.length - 1];
     s += `<text x="${lx + 7}" y="${ly - 7}" class="maplabel strong">${esc(label)}</text>`;
   };
+  // ---- overlays (drawn under lineage lines) ----
+  const tNow = ancState.layer === 'history' ? yearsAt(ancState.t) : null;
+  const ov = d.overlays;
+  if (ov && (ancState.land || (tNow && tNow <= 26000 && tNow >= 8000))) {
+    ov.land.forEach((lb) => {
+      if (tNow && (tNow > lb.years[0] || tNow < lb.years[1])) return;
+      const [x, y] = P(lb.lon, lb.lat);
+      s += `<ellipse cx="${x}" cy="${y}" rx="22" ry="11" fill="var(--series-4)" fill-opacity=".45" stroke="var(--series-4)" stroke-dasharray="3 2"
+        data-tip="${esc(`<b>${esc(lb.name)}</b>Exposed ~${fmtYears(lb.years[0])}–${fmtYears(lb.years[1])} years ago<br>${esc(lb.text)}<br><span class="faint">${esc(ov.land_note)}</span>`)}"/>
+        <text x="${x}" y="${y + 3.5}" text-anchor="middle" class="maplabel">${esc(lb.name)}</text>`;
+    });
+  }
+  if (ov && ancState.ancient) {
+    ov.ancient.forEach((g) => {
+      if (tNow && g.years < tNow) return; // not alive yet at this point of the slider
+      const [x, y] = P(g.lon, g.lat);
+      s += `<g data-tip="${esc(`<b>${esc(g.name)}</b>~${fmtYears(g.years)} years ago<br>${esc(g.text)}<br><span class="faint">${esc(g.source)}</span>`)}">
+        <circle cx="${x}" cy="${y}" r="9" fill="transparent"/><path d="M${x - 5},${y - 5}h10v10h-10z" fill="var(--surface-1)" stroke="var(--text-primary)" stroke-width="1.5"/>
+        <path d="M${x - 2.5},${y}h5M${x},${y - 2.5}v5" stroke="var(--text-primary)" stroke-width="1.2"/></g>`;
+    });
+    legendItems.push({ label: 'Ancient genome (hover)', color: 'var(--surface-1)' });
+  }
+  if (ov && ancState.langs) {
+    ov.languages.forEach((l) => {
+      const [x, y] = P(l.lon, l.lat);
+      s += `<text x="${x}" y="${y}" text-anchor="middle" class="maplabel lang" data-tip="${esc(`<b>${esc(l.name)}</b>${esc(l.about)}<br><span class="faint">${esc(ov.lang_note)}</span>`)}">${esc(l.name)}</text>`;
+    });
+  }
   // In history mode, lineage lines grow with time using dated branch steps.
   const timed = (kind) => {
     const tl = d.story && d.story.timelines && d.story.timelines[kind];

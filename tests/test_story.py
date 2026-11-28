@@ -83,3 +83,17 @@ def test_mt_deep_nodes_use_literature_ranges(fake_trees):
     assert l3["source"] == "literature" and l3["range"] == [60_000, 75_000]
     rel = {r["branch"]: r for r in lineage_ages.relatives("mt", call)}
     assert rel["M"]["shared_node"] == "L3" and rel["M"]["source"] == "literature"
+
+
+def test_overlays_well_formed():
+    from genebrowser import overlays
+    d = overlays.dataset()
+    for a in d["archaic"]:
+        assert 0 <= a["neanderthal"][0] <= a["neanderthal"][1] < 5 and 0 <= a["denisovan"][0] <= a["denisovan"][1] <= 6
+    # Papuans/Australians carry far more Denisovan DNA than Europeans; Africans the least Neanderthal DNA.
+    by = {a["region"]: a for a in d["archaic"]}
+    assert by["Papua New Guinea & Australia"]["denisovan"][0] > by["Europe"]["denisovan"][1]
+    assert by["Sub-Saharan Africa"]["neanderthal"][1] < by["Europe"]["neanderthal"][0]
+    for g in d["ancient"] + d["archaic_sites"] + d["land"] + d["languages"]:
+        assert -90 <= g["lat"] <= 90 and -180 <= g["lon"] <= 180
+    assert all(g["source"] for g in d["ancient"] + d["archaic_sites"])

@@ -30,6 +30,7 @@ from . import (
     lineage_ages,
     lineage_geo,
     lineage_info,
+    overlays,
     qc,
     report,
     risk,
@@ -458,7 +459,7 @@ class Session:
                              "freqs": freqs})
         return {
             "estimate": est, "sites": ancestry.population_sites(), "paths": paths,
-            "variants": variants, "resources": community.RESOURCES,
+            "variants": variants, "resources": community.RESOURCES, "overlays": overlays.dataset(),
             "studies": study_populations(),
         }
 

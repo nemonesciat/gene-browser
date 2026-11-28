@@ -341,3 +341,9 @@ svg .tl { font-size: 10px; fill: var(--text-secondary); }
 .panel.story { margin-top: .4rem; }
 
 .orow .ob i.bound { background-image: repeating-linear-gradient(45deg, transparent 0 4px, rgba(255,255,255,.35) 4px 7px) !important; opacity: .75; }
+
+/* overlays */
+.maptools .lyr { font-size: .88rem; }
+.maptools .lyr select { margin-left: .35rem; font-weight: 600; }
+.maptools.overlays { font-size: .85rem; margin-top: -.1rem; }
+.maplabel.lang { font-size: 10.5px; font-style: italic; fill: var(--text-secondary); pointer-events: all; paint-order: stroke; stroke: var(--surface-0); stroke-width: 3px; cursor: help; }
