@@ -19,8 +19,21 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import __version__, analyze, lineage, lineage_info, report, store
-from .curated import TraitResult, load_traits
+from . import (
+    __version__,
+    analyze,
+    ancestry,
+    community,
+    curated,
+    lineage,
+    lineage_geo,
+    lineage_info,
+    qc,
+    report,
+    risk,
+    store,
+)
+from .curated import TraitResult, evaluate_all, load_traits
 from .evidence import CATEGORIES, TIERS
 from .genome import Genome
 from .genomeref import CENTROMERES, CHROMOSOMES, LENGTHS
@@ -47,7 +60,7 @@ def trait_to_dict(r: TraitResult, genome: Genome) -> dict:
         elif rs in r.proxies and rs in table:  # inferred via a proxy: place at the target
             positions.append({"rsid": rs, "chrom": table[rs]["chrom"], "pos": table[rs]["pos"]})
     return {
-        "proxies": r.proxies, "qc": r.qc, "risk": r.risk,
+        "proxies": r.proxies, "qc": r.qc, "risk": r.risk, "source": t.source,
         "rule_inheritance": t.rule.get("inheritance", "autosomal"),
         "id": t.id, "title": t.title, "category": t.category,
         "category_name": CATEGORIES[t.category], "evidence": t.evidence,
@@ -67,6 +80,9 @@ class Session:
         self.include_sensitive = include_sensitive
         self.analysis = analyze.run(genome, include_sensitive=include_sensitive)
         self._index()
+        # The origins estimate takes several seconds; start it now so the page is ready.
+        self._origins_lock = threading.Lock()
+        threading.Thread(target=self.ancestry_view, daemon=True).start()
 
     # -- indexes ------------------------------------------------------------------
 
@@ -307,6 +323,105 @@ class Session:
                         "inflation": self.analysis.score_inflation}
         return None
 
+    def refresh_traits(self) -> None:
+        """Re-evaluate curated + user traits after the user adds or removes some."""
+        results, hidden = evaluate_all(load_traits(), self.genome, self.include_sensitive)
+        if store.db_path().exists():
+            con = store.connect()
+            try:
+                st = self.genome.stats()
+                male = st["inferred_chromosomal_sex"].startswith("XY")
+                if self.analysis.clinvar is not None:
+                    analyze._trait_qc(results, self.genome, con, qc.platform_for(self.genome.source_format), male)
+                risk.attach(results, con)
+            finally:
+                con.close()
+        self.analysis.traits, self.analysis.hidden_sensitive = results, hidden
+        self._lineage = self._ancestry = None
+        self._index()
+
+    def rescore_pgs(self) -> None:
+        con = store.connect()
+        try:
+            self.analysis.pgs = analyze.score_pgs(self.genome, con)
+        finally:
+            con.close()
+
+    def gwas_suggest(self, q: str) -> list[dict]:
+        """Strongest GWAS Catalog associations for a trait at markers in this genome."""
+        q = q.strip().lower()
+        if len(q) < 3 or not store.db_path().exists():
+            return []
+        con = store.connect()
+        try:
+            # Filter by trait in SQL, then by "on your chip" in memory (much faster than
+            # loading every rsID into a temp table per search).
+            rows = [r for r in con.execute(
+                "SELECT * FROM gwas WHERE lower(mapped_trait) LIKE ? OR lower(trait) LIKE ? "
+                "ORDER BY p_value LIMIT 5000", (f"%{q}%", f"%{q}%")) if r["rsid"] in self.genome.calls][:400]
+        finally:
+            con.close()
+        out, seen = [], set()
+        comp = {"A": "T", "T": "A", "C": "G", "G": "C"}
+        for r in rows:
+            if r["rsid"] in seen:
+                continue
+            c = self.genome.get(r["rsid"])
+            if c is None or not c.is_snv:
+                continue
+            allele = r["risk_allele"]
+            note = ""
+            if allele not in c.alleles and comp.get(allele) in c.alleles and \
+                    set(c.alleles) | {allele} != {"A", "T"} and set(c.alleles) | {allele} != {"C", "G"}:
+                allele, note = comp[allele], "catalog reported the opposite strand; complemented"
+            seen.add(r["rsid"])
+            out.append({"rsid": r["rsid"], "trait": r["mapped_trait"] or r["trait"], "reported_trait": r["trait"],
+                        "gene": r["gene"], "allele": allele, "effect": r["effect"], "ci": r["ci_text"],
+                        "p": r["p_value"], "freq": r["risk_freq"], "pubmed": r["pubmed"],
+                        "genotype": c.alleles, "copies": c.alleles.count(allele), "note": note})
+            if len(out) >= 40:
+                break
+        return out
+
+    def ancestry_view(self) -> dict:
+        """Origins estimate, map layers and population context (cached, computed once)."""
+        with self._origins_lock:
+            if getattr(self, "_ancestry", None) is None:
+                try:
+                    self._ancestry = self._build_origins()
+                except Exception as e:  # noqa: BLE001 - report instead of hanging the page
+                    return {"error": f"Could not compute genetic origins: {e}"}
+            return self._ancestry
+
+    def _build_origins(self) -> dict:
+        g = self.genome
+        est = ancestry.estimate(g)
+        lin = self.lineage()
+        paths = {}
+        for kind in ("mt", "y"):
+            res = lin.get(kind)
+            if res and res.get("status") == "ok":
+                paths[kind] = {"haplogroup": res.get("short_name") or res["haplogroup"],
+                               "points": lineage_geo.path(kind, res["lineage"])}
+        # Population frequencies of the allele each curated trait counts.
+        freq_by_rs = {v["rsid"]: v for v in ancestry.variant_frequencies(g)}
+        variants = []
+        for t in self.traits:
+            rule = next((tr.trait.rule for tr in self.analysis.traits if tr.trait.id == t["id"]), {})
+            rs, allele = rule.get("rsid"), (rule.get("allele") or "").upper()
+            v = freq_by_rs.get(rs)
+            if not v or rule.get("type") != "allele_count" or allele not in (v["ref"], v["alt"]):
+                continue
+            freqs = {k: (f if allele == v["alt"] else round(1 - f, 4)) for k, f in v["freqs"].items()}
+            variants.append({"trait_id": t["id"], "title": t["title"], "rsid": rs, "allele": allele,
+                             "your_copies": None if not v["genotype"] else v["genotype"].count(allele),
+                             "freqs": freqs})
+        return {
+            "estimate": est, "sites": ancestry.population_sites(), "paths": paths,
+            "variants": variants, "resources": community.RESOURCES,
+            "studies": study_populations(),
+        }
+
     def lineage(self) -> dict:
         """Sex chromosomes, haplogroups and X / mitochondrial findings (cached)."""
         if getattr(self, "_lineage", None) is not None:
@@ -483,6 +598,20 @@ def make_handler(app: App, port_ref: list[int]):
             if path == "/api/gwas/trait":
                 r = s.gwas_trait(q.get("name", ""))
                 return self._json(r) if r else self._error(404, "Trait not found")
+            if path == "/api/custom":
+                return self._json([{"id": t.id, "title": t.title, "source": t.source, "rsids": t.rsids,
+                                    "category": t.category, "evidence": t.evidence}
+                                   for t in load_traits() if t.source != "built-in"])
+            if path == "/api/pgs/search":
+                try:
+                    return self._json(pgs_search(q.get("q", "")))
+                except Exception as e:  # noqa: BLE001 - network problems surface to the UI
+                    return self._error(502, f"PGS Catalog search failed: {e}")
+            if path == "/api/gwas/suggest":
+                return self._json(s.gwas_suggest(q.get("q", "")))
+            if path == "/api/origins":
+                view = s.ancestry_view()
+                return self._error(500, view["error"]) if "error" in view else self._json(view)
             if path == "/api/carrier":
                 a = s.analysis
                 return self._json({
@@ -543,15 +672,119 @@ def make_handler(app: App, port_ref: list[int]):
                     with app.lock:
                         app.session = Session(s.genome, s.name, want)
                     return self._json({"ok": True, "include_sensitive": want})
+                if path == "/api/custom/save":
+                    s = self._session()
+                    if s is None:
+                        return
+                    raw = curated.build_custom_trait(json.loads(body or b"{}"))
+                    curated.save_custom_trait(raw)
+                    with app.lock:
+                        s.refresh_traits()
+                    return self._json({"ok": True, "id": raw["id"]})
+                if path == "/api/custom/delete":
+                    s = self._session()
+                    if s is None:
+                        return
+                    ok = curated.delete_user_trait(json.loads(body or b"{}").get("id", ""))
+                    with app.lock:
+                        s.refresh_traits()
+                    return self._json({"ok": ok})
+                if path == "/api/custom/import":
+                    s = self._session()
+                    if s is None:
+                        return
+                    req = json.loads(body or b"{}")
+                    n = curated.import_trait_pack(req.get("name", "pack.yaml"), req.get("text", ""))
+                    with app.lock:
+                        s.refresh_traits()
+                    return self._json({"ok": True, "imported": n})
+                if path == "/api/pgs/install":
+                    s = self._session()
+                    if s is None:
+                        return
+                    from .sources import pgs as pgs_src
+                    pid = str(json.loads(body or b"{}").get("id", "")).upper()
+                    con = store.connect()
+                    try:
+                        pgs_src.fetch(pid, con)
+                    finally:
+                        con.close()
+                    with app.lock:
+                        s.rescore_pgs()
+                    return self._json({"ok": True, "id": pid})
                 if path == "/api/unload":
                     with app.lock:
                         app.session = None
                     return self._json({"ok": True})
-            except UnsupportedFormatError as e:
+            except (UnsupportedFormatError, ValueError) as e:
                 return self._error(HTTPStatus.UNPROCESSABLE_ENTITY, str(e))
+            except OSError as e:
+                return self._error(HTTPStatus.BAD_GATEWAY, f"Download failed: {e}")
             return self._error(404, "Unknown endpoint")
 
     return Handler
+
+
+PGS_API = "https://www.pgscatalog.org/rest/"
+
+
+def pgs_search(term: str) -> list[dict]:
+    """Search the PGS Catalog by trait name. Sends only the search term."""
+    import urllib.parse
+    import urllib.request
+    term = term.strip()
+    if len(term) < 3:
+        return []
+
+    def get(url):
+        req = urllib.request.Request(url, headers={"User-Agent": f"gene-browser/{__version__}"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.loads(r.read())
+
+    traits = get(PGS_API + "trait/search?term=" + urllib.parse.quote(term)).get("results", [])
+    ids, trait_of = [], {}
+    for t in traits:
+        for pid in t.get("associated_pgs_ids", []) + t.get("child_associated_pgs_ids", []):
+            if pid not in trait_of:
+                ids.append(pid)
+                trait_of[pid] = t.get("label", "")
+    ids = ids[:60]
+    if not ids:
+        return []
+    installed = set()
+    if store.db_path().exists():
+        con = store.connect()
+        installed = {r[0] for r in con.execute("SELECT pgs_id FROM pgs_scores")}
+        con.close()
+    out = []
+    for i in range(0, len(ids), 50):
+        for r in get(PGS_API + "score/search?pgs_ids=" + ",".join(ids[i:i + 50])).get("results", []):
+            pub = r.get("publication") or {}
+            dist = ((r.get("ancestry_distribution") or {}).get("gwas") or {}).get("dist") or {}
+            out.append({"id": r["id"], "name": r.get("name"), "trait": r.get("trait_reported") or trait_of.get(r["id"]),
+                        "variants": r.get("variants_number"), "author": pub.get("firstauthor"),
+                        "year": (pub.get("date_publication") or "")[:4], "journal": pub.get("journal"),
+                        "ancestry": dist, "installed": r["id"] in installed,
+                        "harmonized": bool(r.get("ftp_harmonized_scoring_files"))})
+    out.sort(key=lambda x: (x["installed"], -(int(x["year"] or 0))))
+    return out
+
+
+def study_populations() -> dict | None:
+    """Where GWAS Catalog participants were recruited, and their broad ancestry."""
+    if not store.db_path().exists():
+        return None
+    con = store.connect()
+    try:
+        if not store.has_source(con, "gwas_study_ancestry"):
+            return None
+        countries = [dict(r) for r in con.execute(
+            "SELECT country, SUM(n) AS n FROM study_ancestry GROUP BY country ORDER BY n DESC")]
+        groups = [dict(r) for r in con.execute(
+            "SELECT ancestry, SUM(n) AS n FROM study_ancestry GROUP BY ancestry ORDER BY n DESC")]
+        return {"countries": countries, "ancestries": groups}
+    finally:
+        con.close()
 
 
 def _json_default(o):

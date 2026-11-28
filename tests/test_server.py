@@ -99,3 +99,12 @@ def test_pseudoautosomal_markers_drawn_on_x():
     s = Session(g, "t")
     assert [c.rsid for c in s.by_chrom["X"]] == ["rs1", "rs2"]
     assert "XY" not in s.by_chrom
+
+
+def test_origins_endpoint(server):
+    base, _ = server
+    call(base, "/api/load", data=demo.generate().encode(), headers={"X-Filename": "demo.txt"})
+    d = call(base, "/api/origins")
+    assert {"estimate", "sites", "paths", "variants", "resources"} <= set(d)
+    assert len(d["sites"]) == 26 and d["resources"]
+    assert any(v["trait_id"] == "lactase_persistence" for v in d["variants"])

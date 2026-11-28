@@ -292,3 +292,31 @@ ul.tight { margin: 0 0 .7rem; padding-left: 1.1rem; } ul.tight li { margin: .3re
 .orow.you { color: var(--text-primary); }
 .orow.you .ob i { background: var(--series-1); }
 .orow .ov { text-align: right; }
+
+/* ancestry & map */
+:root { --series-4: #eda100; --series-5: #e87ba4; }
+@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) { --series-4: #c98500; --series-5: #d55181; } }
+:root[data-theme="dark"] { --series-4: #c98500; --series-5: #d55181; }
+.maptools { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; margin-bottom: .4rem; }
+.maptools label { white-space: nowrap; display: inline-flex; gap: .3rem; align-items: center; font-size: .88rem; }
+.maptools select { padding: .35rem .5rem; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-1); max-width: 360px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.seg button { border: 0; background: var(--surface-1); padding: .38rem .8rem; cursor: pointer; white-space: nowrap; font-size: .88rem; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button.on { background: var(--text-primary); color: var(--surface-1); }
+#map svg path[data-tip]:hover { stroke: var(--accent); stroke-width: 1.2; }
+.maplabel { font-size: 10px; fill: var(--text-primary); pointer-events: none; font-weight: 600; }
+.maplabel.strong { font-size: 12px; paint-order: stroke; stroke: var(--surface-1); stroke-width: 3px; }
+.resgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: .4rem 1.4rem; }
+.resgrid h3 { margin-top: .6rem; }
+p.res { margin: .3rem 0 .6rem; font-size: .9rem; }
+
+/* add traits */
+.formgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: .8rem 1rem; }
+.formgrid label { display: flex; flex-direction: column; gap: .3rem; font-size: .85rem; color: var(--text-secondary); }
+.formgrid label.inl { display: inline-flex; flex-direction: row; margin-left: .8rem; }
+.formgrid .wide { grid-column: 1 / -1; }
+.formgrid input, .formgrid select, .formgrid textarea, #pt { padding: .45rem .6rem; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--surface-1); color: var(--text-primary); font: inherit; }
+.anc { display: inline-block; font-size: .75rem; border: 1px solid var(--line); border-radius: 99px; padding: 0 .45rem; white-space: nowrap; }
+.addedtag { display: inline-block; margin-top: .4rem; font-size: .74rem; color: var(--accent); border: 1px solid currentColor; border-radius: 99px; padding: 0 .45rem; }

@@ -91,7 +91,7 @@ const state = {
   tiers: null, categories: null,
   consent: sessionStorage.getItem('gb-consent') === '1',
   clinvarGate: sessionStorage.getItem('gb-clinvar') === '1',
-  traitFilter: { cat: 'all', tiers: new Set(['A', 'B', 'C', 'D']), notable: false, q: '' },
+  traitFilter: { cat: 'all', tiers: new Set(['A', 'B', 'C', 'D']), notable: false, q: '', sort: 'category' },
   // GWAS ticks number in the tens of thousands with a full catalog, so they start hidden.
   karyoKinds: new Set(['curated', 'clinvar']),
 };
@@ -167,7 +167,7 @@ applyTheme();
 // shell
 // ---------------------------------------------------------------------------
 const NAV = [
-  ['', 'Overview'], ['genome', 'Genome map'], ['traits', 'Traits'], ['explore', 'Trait explorer'], ['carrier', 'Carrier & risk'], ['genes', 'Genes'], ['lineage', 'X, Y & mtDNA'], ['snp', 'SNP lookup'],
+  ['', 'Overview'], ['genome', 'Genome map'], ['traits', 'Traits'], ['addtraits', 'Add traits'], ['explore', 'Trait explorer'], ['carrier', 'Carrier & risk'], ['genes', 'Genes'], ['origins', 'Origins & world map'], ['lineage', 'X, Y & mtDNA'], ['snp', 'SNP lookup'],
   null, ['clinvar', 'ClinVar'], ['gwas', 'GWAS associations'], ['pgs', 'Polygenic scores'], null, ['about', 'About & data'],
 ];
 
@@ -679,6 +679,11 @@ async function viewTraits(openId, params) {
       ${['A', 'B', 'C', 'D'].map((t) => `<label class="faint"><input type="checkbox" class="tf" value="${t}" ${f.tiers.has(t) ? 'checked' : ''}> ${tierBadge(t, true)}</label>`).join('')}
       <label><input type="checkbox" id="notable" ${f.notable ? 'checked' : ''}> Worth a closer look only</label>
       <input type="search" id="tq" placeholder="Filter by name or gene" value="${esc(f.q)}">
+      <label>Sort <select id="tsort">
+        <option value="category">Category</option><option value="evidence">Evidence (strongest first)</option>
+        <option value="notable">Worth a closer look first</option><option value="name">Name A–Z</option>
+        <option value="added">Added by you first</option></select></label>
+      <a class="btn small" href="#/addtraits" style="margin-left:auto">+ Add traits</a>
     </div>
     <div id="tcards"></div>`;
   const draw = () => {
@@ -687,12 +692,22 @@ async function viewTraits(openId, params) {
       (!f.notable || (t.flag === 'notable' && t.status === 'called')) &&
       (!q || t.title.toLowerCase().includes(q) || t.genes.join(' ').toLowerCase().includes(q)));
     const order = Object.keys(state.categories);
-    list.sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category) || a.evidence.localeCompare(b.evidence));
+    const byCat = (a, b) => order.indexOf(a.category) - order.indexOf(b.category) || a.evidence.localeCompare(b.evidence) || a.title.localeCompare(b.title);
+    const notable = (t) => (t.status === 'called' && t.flag === 'notable' ? 0 : 1);
+    const sorters = {
+      category: byCat,
+      evidence: (a, b) => a.evidence.localeCompare(b.evidence) || byCat(a, b),
+      notable: (a, b) => notable(a) - notable(b) || byCat(a, b),
+      name: (a, b) => a.title.localeCompare(b.title),
+      added: (a, b) => (a.source === 'built-in') - (b.source === 'built-in') || byCat(a, b),
+    };
+    list.sort(sorters[f.sort] || byCat);
     $('#tcards').innerHTML = list.length ? `<div class="cards">${list.map((t) => `
       <div class="card ${t.status === 'called' ? '' : 'nodata'}" data-id="${t.id}">
         <div class="top"><div class="t">${esc(t.title)}</div>${tierBadge(t.evidence, false, true)}</div>
         <div class="l">${t.status === 'called' ? esc(t.label) : 'Not determined'}</div>
         ${t.status === 'called' && t.flag === 'notable' ? `<div class="flag">${ICON.flag} Worth a closer look</div>` : ''}${t.qc && t.qc.level !== 'plausible' ? `<div style="margin-top:.35rem">${qcBadge(t.qc)}</div>` : ''}
+        ${t.source !== 'built-in' ? `<div class="addedtag">${t.source === 'custom' ? 'Added by you' : 'From pack: ' + esc(t.source.slice(5))}</div>` : ''}
         <div class="g">${esc(t.category_name)} · ${esc(t.genes.join(', '))} · <span class="mono">${Object.entries(t.genotypes).map(([k, v2]) => `<span class="gt">${esc(k)} ${esc(v2)}${proxyNote(t, k)}</span>`).join(' · ')}</span></div>
       </div>`).join('')}</div>` : '<div class="empty">No traits match these filters.</div>';
     $$('#tcards .card').forEach((c) => c.addEventListener('click', () => openTrait(c.dataset.id)));
@@ -701,6 +716,8 @@ async function viewTraits(openId, params) {
   $$('.tf').forEach((i) => i.addEventListener('change', () => { i.checked ? f.tiers.add(i.value) : f.tiers.delete(i.value); draw(); }));
   $('#notable').onchange = (e) => { f.notable = e.target.checked; draw(); };
   $('#tq').oninput = (e) => { f.q = e.target.value; draw(); };
+  $('#tsort').value = f.sort;
+  $('#tsort').onchange = (e) => { f.sort = e.target.value; draw(); };
   const rv = $('#reveal');
   if (rv) rv.onclick = async () => {
     const ok = await confirmModal('Reveal sensitive results?',
@@ -738,7 +755,7 @@ function openTrait(id) {
       <b>${esc(rs)} was inferred from a proxy SNP</b>
       Your chip doesn't test ${esc(rs)}, but it does test <a href="#/snp/${esc(p.proxy)}" class="mono">${esc(p.proxy)}</a>, which is almost always inherited
       together with it. Your ${esc(p.proxy)} genotype <span class="mono">${esc(p.proxy_genotype)}</span> implies <span class="mono">${esc(p.inferred)}</span> at ${esc(rs)}.
-      How reliably, by ancestry (1000 Genomes):
+      How reliably, by population group (1000 Genomes):
       <table class="data" style="margin-top:.5rem"><thead><tr><th>Population</th><th class="n">r²</th><th class="n">Exact genotype match</th></tr></thead><tbody>
       ${[['EUR', 'European'], ['AMR', 'Admixed American'], ['SAS', 'South Asian'], ['EAS', 'East Asian'], ['AFR', 'African']].map(([k, n2]) => p.r2[k] == null ? '' :
         `<tr><td>${n2}</td><td class="n">${p.r2[k].toFixed(2)}</td><td class="n">${pct(p.concordance[k], 1)}</td></tr>`).join('')}
@@ -811,6 +828,202 @@ async function viewGene(name) {
 
 
 
+
+// ---- genetic origins & world map ------------------------------------------------------------
+const GROUP_COLOR = { AFR: 'var(--series-1)', EUR: 'var(--series-2)', EAS: 'var(--series-3)', SAS: 'var(--series-4)',
+  NAT: 'var(--series-5)', ADM: 'var(--text-muted)' };
+const GROUP_NAME = { AFR: 'Sub-Saharan African', EUR: 'European', EAS: 'East Asian', SAS: 'South Asian',
+  NAT: 'Indigenous American', ADM: 'Admixed reference samples' };
+let WORLD = null;
+async function world() { if (!WORLD) WORLD = await (await fetch('/world.json')).json(); return WORLD; }
+
+// Equal Earth projection (Šavrič, Patterson & Jenny 2018): equal-area, so regions keep honest sizes.
+function equalEarth(lon, lat) {
+  const A1 = 1.340264, A2 = -0.081106, A3 = 0.000893, A4 = 0.003796, M = Math.sqrt(3) / 2;
+  const l = (lon * Math.PI) / 180, p = (lat * Math.PI) / 180;
+  const t = Math.asin(M * Math.sin(p)), t2 = t * t, t6 = t2 * t2 * t2;
+  const x = (l * Math.cos(t)) / (M * (A1 + 3 * A2 * t2 + t6 * (7 * A3 + 9 * A4 * t2)));
+  const y = t * (A1 + A2 * t2 + t6 * (A3 + A4 * t2));
+  return [x, y];
+}
+const ancState = { layer: 'origins', variant: null, mt: true, y: true };
+
+async function viewOrigins() {
+  const [d, w] = await Promise.all([api('/api/origins'), world()]);
+  const est = d.estimate;
+  const ok = est && est.status === 'ok';
+  const carried = d.variants.filter((v) => v.your_copies);
+  if (!ancState.variant && carried.length) ancState.variant = carried[0].rsid;
+  content().innerHTML = `
+    <div class="pagehead"><div><h1>Genetic origins & world map</h1>
+      <div class="muted">Where your DNA most resembles reference populations, where your direct maternal and paternal lines come from,
+      and how the variants you carry are distributed around the world.</div></div></div>
+    <div class="notice" style="margin-bottom:1rem"><b>What these origin estimates are, and aren't.</b>
+      These estimates measure statistical similarity to 26 reference samples from the 1000 Genomes Project. They are not race, ethnicity, nationality or
+      community membership, and they don't define identity. The reference set has <strong>no Middle Eastern, North African, Jewish, Central Asian, Oceanian or
+      unadmixed Indigenous American samples</strong>, so people with those ancestries appear as mixtures of the nearest available groups.</div>
+    ${!ok ? `<div class="empty">${est ? `Too few origin-informative markers on your chip (${fmt(est.markers)} of ${fmt(est.panel)}).` : 'The origins reference panel is not installed in this build.'}</div>` : `
+    <div class="grid2">
+      <div class="panel"><h2>Continental origins estimate</h2>
+        ${legend(est.continental.filter((c) => c.share >= 0.005).map((c) => ({ label: c.name, color: GROUP_COLOR[c.code], value: pct(c.share, 0) })))}
+        ${segBar(est.continental.map((c) => ({ label: c.name, value: c.share, color: GROUP_COLOR[c.code] })), 30)}
+        <table class="data" style="margin-top:.8rem"><thead><tr><th>Group</th><th class="n">Estimate</th><th class="n">90% range</th></tr></thead><tbody>
+          ${est.continental.map((c) => `<tr class="${c.share > 0 && c.share < 0.1 ? 'lowconf' : ''}"><td><span class="kind-dot" style="background:${GROUP_COLOR[c.code]}"></span>${esc(c.name)}</td>
+            <td class="n">${pct(c.share, 1)}${c.share >= 0.005 && c.share < 0.1 ? ' <span class="faint">(low confidence)</span>' : ''}</td><td class="n faint">${pct(c.ci90[0], 0)}–${pct(c.ci90[1], 0)}</td></tr>`).join('')}</tbody></table>
+        <p class="faint" style="font-size:.8rem;margin-bottom:0">${fmt(est.markers)} origin-informative markers from your chip (panel of ${fmt(est.panel)}).
+          Supervised admixture model; ranges from resampling markers.</p>
+        <div class="notice" style="margin-top:.7rem"><b>Small shares are often artifacts.</b> When your own population isn't among the reference samples
+          (for example Eastern European, Middle Eastern, North African, Central Asian or Jewish ancestry), the model tends to add small extra components to
+          make up the difference. Treat anything under about 10% as unconfirmed, especially if its range starts near zero.</div></div>
+      <div class="panel"><h2>Closest reference populations</h2>
+        <p class="muted" style="margin-top:0">Your DNA modelled as a mix of all 21 unadmixed reference populations. Neighbouring populations are genetically close,
+          so the split between them is less certain than the continental total.</p>
+        ${est.populations.filter((p) => p.share >= 0.01).slice(0, 8).map((p) => `<div class="orow you" style="grid-template-columns:minmax(0,15rem) 1fr 3.2rem">
+          <span class="ol" style="white-space:normal"><span class="kind-dot" style="background:${GROUP_COLOR[p.group]}"></span>${esc(p.name)}</span>
+          <span class="ob"><i style="width:${p.share * 100}%;background:${GROUP_COLOR[p.group]}"></i></span><span class="ov num">${pct(p.share, 0)}</span></div>`).join('')}
+      </div>
+    </div>`}
+    <div class="panel" style="margin-top:1rem">
+      <div class="maptools">
+        <div class="seg" role="tablist">
+          ${[['origins', 'Your origins'], ['variant', 'A variant around the world'], ['studies', 'Where GWAS participants came from']]
+            .map(([k, n]) => `<button class="${ancState.layer === k ? 'on' : ''}" data-layer="${k}">${n}</button>`).join('')}</div>
+        ${d.paths.mt ? `<label><input type="checkbox" id="lmt" ${ancState.mt ? 'checked' : ''}> Maternal line (${esc(d.paths.mt.haplogroup)})</label>` : ''}
+        ${d.paths.y ? `<label><input type="checkbox" id="ly" ${ancState.y ? 'checked' : ''}> Paternal line (${esc(d.paths.y.haplogroup)})</label>` : ''}
+        <select id="vsel" style="${ancState.layer === 'variant' ? '' : 'display:none'}">${d.variants.map((v) =>
+          `<option value="${esc(v.rsid)}" ${v.rsid === ancState.variant ? 'selected' : ''}>${esc(v.title)}${v.your_copies ? ' (you carry it)' : ''}</option>`).join('')}</select>
+      </div>
+      <div id="maplegend"></div>
+      <div class="chart" id="map"></div>
+      <p class="faint" style="font-size:.8rem;margin:.4rem 0 0" id="mapnote"></p>
+    </div>
+    <div class="grid2" style="margin-top:1rem">
+      <div class="panel"><h2>Your variants across populations</h2>
+        <p class="muted" style="margin-top:0">How common the allele behind each curated trait is in each continental reference group. Disease risk differs between
+          groups largely because allele frequencies differ, not because the same genotype acts differently.</p>
+        ${variantTable(d.variants)}
+      </div>
+      <div class="panel"><h2>Who genetic studies are about</h2>${studyPanel(d.studies)}</div>
+    </div>
+    <div class="panel" style="margin-top:1rem"><h2>Research and community resources</h2>
+      <div class="resgrid">${d.resources.map((g) => `<div><h3>${esc(g.group)}</h3>${g.items.map((it) =>
+        `<p class="res"><a href="${esc(it.url)}" target="_blank" rel="noreferrer">${esc(it.name)}</a><br><span class="muted">${esc(it.about)}</span></p>`).join('')}</div>`).join('')}</div>
+      <p class="faint" style="font-size:.8rem">External sites; Gene Browser isn't affiliated with them and sends them nothing about you.</p></div>`;
+
+  const redraw = () => drawMap($('#map'), w, d);
+  $$('.seg button').forEach((b) => b.addEventListener('click', () => {
+    ancState.layer = b.dataset.layer; $$('.seg button').forEach((x) => x.classList.toggle('on', x === b));
+    $('#vsel').style.display = ancState.layer === 'variant' ? '' : 'none'; redraw(); }));
+  if ($('#lmt')) $('#lmt').onchange = (e) => { ancState.mt = e.target.checked; redraw(); };
+  if ($('#ly')) $('#ly').onchange = (e) => { ancState.y = e.target.checked; redraw(); };
+  $('#vsel').onchange = (e) => { ancState.variant = e.target.value; redraw(); };
+  $$('[data-variant]').forEach((tr) => tr.addEventListener('click', () => {
+    ancState.layer = 'variant'; ancState.variant = tr.dataset.variant; viewOrigins().then(() => $('#map').scrollIntoView({ behavior: 'smooth', block: 'center' })); }));
+  redraw();
+}
+
+function variantTable(vars) {
+  if (!vars.length) return '<p class="muted">No population data for curated variants in this build.</p>';
+  const groups = ['AFR', 'EUR', 'EAS', 'SAS'];
+  const members = { AFR: ['YRI', 'LWK', 'GWD', 'MSL', 'ESN'], EUR: ['CEU', 'TSI', 'FIN', 'GBR', 'IBS'], EAS: ['CHB', 'JPT', 'CHS', 'CDX', 'KHV'], SAS: ['GIH', 'PJL', 'BEB', 'STU', 'ITU'] };
+  const gf = (v, g) => members[g].reduce((a, p) => a + (v.freqs[p] || 0), 0) / members[g].length;
+  const rows = vars.slice().sort((a, b) => (b.your_copies || 0) - (a.your_copies || 0));
+  return `<div style="max-height:420px;overflow:auto"><table class="data"><thead><tr><th>Trait</th><th>Allele</th><th class="n">You</th>
+    ${groups.map((g) => `<th class="n" title="${GROUP_NAME[g]}"><span class="kind-dot" style="background:${GROUP_COLOR[g]}"></span>${g}</th>`).join('')}<th class="n">PEL</th></tr></thead><tbody>
+    ${rows.map((v) => `<tr class="click" data-variant="${esc(v.rsid)}"><td>${esc(v.title)}</td><td class="mono">${esc(v.allele)}</td>
+      <td class="n">${v.your_copies == null ? '–' : v.your_copies}</td>
+      ${groups.map((g) => `<td class="n">${pct(gf(v, g), 0)}</td>`).join('')}<td class="n">${pct(v.freqs.PEL || 0, 0)}</td></tr>`).join('')}</tbody></table></div>
+    <p class="faint" style="font-size:.8rem;margin-bottom:0">Allele frequency in 1000 Genomes groups (PEL = Peruvians in Lima, mostly Indigenous American). Click a row to map it.</p>`;
+}
+
+function studyPanel(st) {
+  if (!st) return `<p class="muted">Install the study-ancestry table with <code class="cmd">genebrowser db fetch gwas</code> to see who GWAS participants were.</p>`;
+  const total = st.ancestries.reduce((a, b) => a + b.n, 0) || 1;
+  return `<p class="muted" style="margin-top:0">Participants in GWAS Catalog studies by reported broad ancestry. Findings transfer best to people who resemble
+    the people studied, which is why results are less certain for under-represented groups.</p>
+    ${st.ancestries.slice(0, 10).map((a) => `<div class="orow" style="grid-template-columns:minmax(0,14rem) 1fr 3.2rem">
+      <span class="ol" style="white-space:normal">${esc(a.ancestry === 'NR' ? 'Not reported' : a.ancestry)}</span><span class="ob"><i style="width:${(a.n / st.ancestries[0].n) * 100}%"></i></span>
+      <span class="ov num">${pct(a.n / total, 1)}</span></div>`).join('')}`;
+}
+
+function drawMap(el, w, d) {
+  const W = Math.max(640, el.clientWidth || 1000), sx = W / (2 * 2.7066), H = Math.round(sx * 2 * 1.3173) + 8;
+  const P = (lon, lat) => { const [x, y] = equalEarth(lon, lat); return [W / 2 + x * sx, H / 2 - y * sx]; };
+  const st = d.studies;
+  const studyN = {};
+  if (st) st.countries.forEach((c) => { studyN[(c.country || '').toLowerCase()] = c.n; });
+  const smax = Math.max(1, ...Object.values(studyN));
+  let s = '';
+  // graticule outline
+  let outline = '';
+  for (let lat = -90; lat <= 90; lat += 5) { const [x, y] = P(180, lat); outline += (lat === -90 ? 'M' : 'L') + x.toFixed(1) + ',' + y.toFixed(1); }
+  for (let lat = 90; lat >= -90; lat -= 5) { const [x, y] = P(-180, lat); outline += 'L' + x.toFixed(1) + ',' + y.toFixed(1); }
+  s += `<path d="${outline}Z" fill="var(--surface-0)" stroke="var(--line)"/>`;
+  w.countries.forEach((c) => {
+    let dpath = '';
+    c.r.forEach((ring) => { ring.forEach(([lon, lat], i) => { const [x, y] = P(lon, lat); dpath += (i ? 'L' : 'M') + x.toFixed(1) + ',' + y.toFixed(1); }); dpath += 'Z'; });
+    let fill = 'var(--surface-2)', tip = esc(c.n || '');
+    if (ancState.layer === 'studies' && st) {
+      const n = studyN[(c.n || '').toLowerCase()];
+      if (n) { fill = SEQ(Math.log10(n) / Math.log10(smax)); tip = esc(`<b>${esc(c.n)}</b>${fmt(n)} GWAS participants recruited`); }
+    }
+    s += `<path d="${dpath}" fill="${fill}" stroke="var(--line)" stroke-width=".5" data-tip="${tip}"/>`;
+  });
+  const legendItems = [];
+  if (ancState.layer === 'origins' && d.estimate && d.estimate.status === 'ok') {
+    const share = {}; d.estimate.populations.forEach((p) => { share[p.code] = p; });
+    d.sites.forEach((site) => {
+      const p = share[site.code];
+      const v = p ? p.share : 0;
+      const [x, y] = P(site.lon, site.lat);
+      const r = 3 + Math.sqrt(v) * 26;
+      s += `<circle cx="${x}" cy="${y}" r="${r}" fill="${GROUP_COLOR[site.group]}" fill-opacity="${site.group === 'ADM' ? 0.35 : 0.75}" stroke="var(--surface-1)" stroke-width="1.5"
+        data-tip="${esc(`<b>${esc(site.name)}</b>${p ? `Your model share: ${pct(v, 1)}` : 'Admixed sample (not used as a reference)'}${site.note ? `<br><span class="faint">${esc(site.note)}</span>` : ''}`)}"/>`;
+    });
+    const nat = share.NAT;
+    if (nat) { const [x, y] = P(-70, -5); s += `<circle cx="${x}" cy="${y}" r="${3 + Math.sqrt(nat.share) * 26}" fill="${GROUP_COLOR.NAT}" fill-opacity=".75" stroke="var(--surface-1)" stroke-width="1.5"
+      data-tip="${esc(`<b>Indigenous American (approximated)</b>Your model share: ${pct(nat.share, 1)}<br><span class="faint">Estimated from the Peruvian sample; no unadmixed reference</span>`)}"/>`; }
+    ['AFR', 'EUR', 'EAS', 'SAS', 'NAT', 'ADM'].forEach((g) => legendItems.push({ label: GROUP_NAME[g], color: GROUP_COLOR[g] }));
+    $('#mapnote').textContent = 'Circle size = how much of your DNA the model attributes to each reference sample. Locations are where samples were collected (or, for diaspora samples, their origin region).';
+  } else if (ancState.layer === 'variant') {
+    const v = d.variants.find((x) => x.rsid === ancState.variant) || d.variants[0];
+    if (v) {
+      d.sites.forEach((site) => {
+        const f = v.freqs[site.code] || 0; const [x, y] = P(site.lon, site.lat);
+        s += `<circle cx="${x}" cy="${y}" r="${2 + Math.sqrt(f) * 22}" fill="var(--series-1)" fill-opacity=".7" stroke="var(--surface-1)" stroke-width="1.5"
+          data-tip="${esc(`<b>${esc(site.name)}</b>${esc(v.allele)} allele frequency: ${pct(f, 1)}`)}"/>`;
+        if (f >= 0.15) s += `<text x="${x}" y="${y + 3.5}" text-anchor="middle" class="maplabel">${Math.round(f * 100)}</text>`;
+      });
+      $('#mapnote').textContent = `${v.title}: frequency of the ${v.allele} allele (${v.rsid}) in each 1000 Genomes population. Numbers are percent. ${v.your_copies == null ? '' : `You carry ${v.your_copies} cop${v.your_copies === 1 ? 'y' : 'ies'}.`}`;
+    }
+    legendItems.push({ label: 'Circle area = allele frequency', color: 'var(--series-1)' });
+  } else if (ancState.layer === 'studies') {
+    $('#mapnote').textContent = st ? 'Shading = number of GWAS participants recruited in each country (log scale). Many large studies recruit in a few countries.' : 'Study recruitment data not installed.';
+    legendItems.push({ label: 'Few participants', color: 'var(--seq-1)' }, { label: 'Many participants', color: 'var(--seq-6)' });
+  }
+  // lineage paths
+  const line = (pts, dash, label) => {
+    if (!pts || pts.length < 2) return;
+    const xy = pts.map((p) => P(p.lon, p.lat));
+    s += `<path d="${xy.map(([x, y], i) => (i ? 'L' : 'M') + x.toFixed(1) + ',' + y.toFixed(1)).join('')}" fill="none" stroke="var(--text-primary)" stroke-width="2"
+      ${dash ? 'stroke-dasharray="6 4"' : ''} stroke-linejoin="round" marker-end="url(#arrow)" opacity=".85"/>`;
+    pts.forEach((p, i) => { const [x, y] = xy[i];
+      s += `<circle cx="${x}" cy="${y}" r="4" fill="var(--surface-1)" stroke="var(--text-primary)" stroke-width="1.5"
+        data-tip="${esc(`<b>${esc(label)}: ${esc(p.branches.join(', '))}</b>${esc(p.region)} (approximate)`)}"/>`; });
+    const [lx, ly] = xy[xy.length - 1];
+    s += `<text x="${lx + 7}" y="${ly - 7}" class="maplabel strong">${esc(label)}</text>`;
+  };
+  if (ancState.mt && d.paths.mt) { line(d.paths.mt.points, false, `Maternal ${d.paths.mt.haplogroup}`); legendItems.push({ label: 'Maternal line (solid)', color: 'var(--text-primary)' }); }
+  if (ancState.y && d.paths.y) { line(d.paths.y.points, true, `Paternal ${d.paths.y.haplogroup}`); legendItems.push({ label: 'Paternal line (dashed)', color: 'var(--text-primary)' }); }
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="World map">
+    <defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0L10,5L0,10z" fill="var(--text-primary)"/></marker></defs>${s}</svg>`;
+  $('#maplegend').innerHTML = legend(legendItems);
+  if ((ancState.mt && d.paths.mt) || (ancState.y && d.paths.y)) {
+    $('#mapnote').textContent += ' Lineage lines are illustrative routes between approximate branch origins; real migrations were gradual and their details are debated.';
+  }
+}
+
 // ---- carrier status & risk ------------------------------------------------------------
 const MODE_LABEL = { recessive: 'Autosomal recessive', dominant: 'Autosomal dominant', x_recessive: 'X-linked recessive',
   x_linked: 'X-linked', x_dominant: 'X-linked dominant', mitochondrial: 'Mitochondrial', y_linked: 'Y-linked', unknown: 'Inheritance not recorded' };
@@ -880,6 +1093,170 @@ async function viewCarrier() {
   $('#cfp').onchange = (e) => { carrierState.hideFP = e.target.checked; viewCarrier(); };
 }
 const carrierState = { hideFP: true };
+
+
+// ---- add traits ------------------------------------------------------------------------
+const addState = { tab: 'pgs', pgsQ: '', gwasQ: '', prefill: null };
+
+async function refreshAfterChange(goTo) {
+  resetData(); await ensure('summary'); renderShell(); location.hash = goTo; if (location.hash === goTo) route();
+}
+
+async function viewAddTraits(tabArg) {
+  if (tabArg) addState.tab = tabArg;
+  await ensure('summary');
+  const tabs = [['pgs', 'Polygenic scores'], ['gwas', 'From GWAS associations'], ['create', 'Create your own'], ['import', 'Import a trait pack'], ['mine', 'Your added traits']];
+  content().innerHTML = `
+    <div class="pagehead"><div><h1>Add traits</h1>
+      <div class="muted">Find more sources and add them to your browser. Everything you add is stored on this computer in
+      <span class="mono">~/.genebrowser</span> and shows up on the Traits or Polygenic scores pages.</div></div></div>
+    <div class="seg" style="margin-bottom:1rem">${tabs.map(([k, n]) => `<button data-tab="${k}" class="${addState.tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+    <div id="addbody"></div>`;
+  $$('.seg [data-tab]').forEach((b) => b.addEventListener('click', () => { addState.tab = b.dataset.tab; viewAddTraits(); }));
+  ({ pgs: tabPgs, gwas: tabGwas, create: tabCreate, import: tabImport, mine: tabMine })[addState.tab]();
+}
+
+function tabPgs() {
+  $('#addbody').innerHTML = `<div class="panel">
+    <p class="muted" style="margin-top:0">The <a href="https://www.pgscatalog.org/" target="_blank" rel="noreferrer">PGS Catalog</a> publishes thousands of
+      polygenic scores: weighted sums of many variants built for a specific trait. Search by trait, check who the score was built from
+      (scores work best for people of similar ancestry), and install. <b>Only your search term is sent to the PGS Catalog.</b></p>
+    <form id="pgsf" class="filters"><input type="search" id="pgsq" placeholder="e.g. type 2 diabetes, height, breast cancer, LDL" value="${esc(addState.pgsQ)}" style="min-width:360px">
+      <button class="btn primary">Search</button><span class="faint" id="pgsmsg"></span></form>
+    <div id="pgsres"></div></div>`;
+  const run = async () => {
+    const q = $('#pgsq').value.trim(); addState.pgsQ = q; if (q.length < 3) return;
+    $('#pgsres').innerHTML = '<div class="spinner"></div>';
+    try {
+      const rows = await api(`/api/pgs/search?q=${encodeURIComponent(q)}`);
+      $('#pgsmsg').textContent = `${rows.length} scores`;
+      $('#pgsres').innerHTML = rows.length ? `<div style="overflow:auto"><table class="data"><thead><tr><th>Score</th><th>Trait</th><th class="n">Variants</th>
+        <th>Built from (ancestry)</th><th>Publication</th><th></th></tr></thead><tbody>${rows.map((r) => `<tr>
+        <td><a href="https://www.pgscatalog.org/score/${esc(r.id)}/" target="_blank" rel="noreferrer" class="mono">${esc(r.id)}</a><div class="faint" style="font-size:.78rem">${esc(r.name || '')}</div></td>
+        <td>${esc(r.trait || '')}</td><td class="n">${fmt(r.variants)}</td>
+        <td>${Object.entries(r.ancestry || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `<span class="anc">${esc(k)} ${Math.round(v)}%</span>`).join(' ') || '<span class="faint">not reported</span>'}</td>
+        <td>${esc(r.author || '')} ${esc(r.year || '')}<div class="faint" style="font-size:.78rem">${esc(r.journal || '')}</div></td>
+        <td>${r.installed ? '<span class="faint">Installed</span>' : `<button class="btn small" data-install="${esc(r.id)}" data-variants="${r.variants || 0}">Install</button>`}</td></tr>`).join('')}</tbody></table></div>
+        <p class="faint" style="font-size:.8rem">Scores with hundreds of thousands of variants download tens of MB and cover your chip only partly; smaller scores built from
+          genome-wide significant hits often work better on consumer data.</p>` : '<div class="empty">No scores found for that trait.</div>';
+      $$('[data-install]').forEach((b) => b.addEventListener('click', async () => {
+        const n = +b.dataset.variants;
+        if (n > 300000 && !(await confirmModal('Large score', `<p>${fmt(n)} variants: the download may be large and take a few minutes. Continue?</p>`, 'Install'))) return;
+        b.disabled = true; b.textContent = 'Installing…';
+        try { await api('/api/pgs/install', { method: 'POST', body: JSON.stringify({ id: b.dataset.install }) }); b.outerHTML = '<a href="#/pgs">Installed. View →</a>'; resetData(); await ensure('summary'); renderShell(); setActiveNav('addtraits'); }
+        catch (e) { b.disabled = false; b.textContent = 'Retry'; $('#pgsmsg').textContent = e.message; }
+      }));
+    } catch (e) { $('#pgsres').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  };
+  $('#pgsf').onsubmit = (e) => { e.preventDefault(); run(); };
+  if (addState.pgsQ) run();
+}
+
+function tabGwas() {
+  $('#addbody').innerHTML = `<div class="panel">
+    <p class="muted" style="margin-top:0">Search the GWAS Catalog you've installed for a trait. You'll see its strongest associations at markers on your chip,
+      and can turn any of them into a trait card. Single GWAS hits usually have small effects, so they're added as evidence <b>C</b> by default.</p>
+    <form id="gsf" class="filters"><input type="search" id="gsq" placeholder="e.g. migraine, hair colour, sleep duration" value="${esc(addState.gwasQ)}" style="min-width:360px">
+      <button class="btn primary">Search</button></form><div id="gsres"></div></div>`;
+  const run = async () => {
+    const q = $('#gsq').value.trim(); addState.gwasQ = q; if (q.length < 3) return;
+    $('#gsres').innerHTML = '<div class="spinner"></div>';
+    const rows = await api(`/api/gwas/suggest?q=${encodeURIComponent(q)}`);
+    $('#gsres').innerHTML = rows.length ? `<div style="overflow:auto"><table class="data"><thead><tr><th>SNP</th><th>Trait</th><th>Gene</th><th>Reported allele</th>
+      <th>You</th><th class="n">Effect</th><th class="n">p</th><th></th></tr></thead><tbody>${rows.map((r, i) => `<tr>
+      <td><a class="mono" href="#/snp/${esc(r.rsid)}">${esc(r.rsid)}</a></td><td>${esc(r.reported_trait)}</td><td>${esc(r.gene || '')}</td>
+      <td class="mono">${esc(r.allele)}${r.note ? ` <span class="faint" title="${esc(r.note)}">*</span>` : ''}</td><td>${copiesBadge(r.genotype, r.allele, r.copies)}</td>
+      <td class="n">${r.effect ?? ''} <span class="faint">${esc(r.ci || '')}</span></td><td class="n">${sci(r.p)}</td>
+      <td><button class="btn small" data-make="${i}">Make trait card</button></td></tr>`).join('')}</tbody></table></div>`
+      : '<div class="empty">No associations at your markers for that search (or the GWAS Catalog isn\'t installed).</div>';
+    $$('[data-make]').forEach((b) => b.addEventListener('click', () => {
+      const r = rows[+b.dataset.make];
+      const dir = /decrease/i.test(r.ci || '') ? 'lower' : 'higher';
+      addState.prefill = {
+        title: `${r.reported_trait}${r.gene ? ` (${r.gene.split(/[ ,]/)[0]})` : ''}`.slice(0, 115), rsid: r.rsid, allele: r.allele,
+        genes: (r.gene || '').split(/\s+-\s+|,\s*/)[0] || '', evidence: 'C', category: 'other',
+        description: `GWAS Catalog association: each copy of the ${r.allele} allele at ${r.rsid} was associated with ${dir} ${r.reported_trait} (effect ${r.effect ?? 'n/a'} ${r.ci || ''}, p = ${sci(r.p)}).`,
+        url: r.pubmed ? `https://pubmed.ncbi.nlm.nih.gov/${r.pubmed}/` : '',
+        labels: { 0: `No copies of the ${dir}-${r.reported_trait} allele`.slice(0, 150), 1: 'One copy', 2: 'Two copies' } };
+      addState.tab = 'create'; viewAddTraits();
+    }));
+  };
+  $('#gsf').onsubmit = (e) => { e.preventDefault(); run(); };
+  if (addState.gwasQ) run();
+}
+
+function tabCreate() {
+  const p = addState.prefill || {}; addState.prefill = null;
+  const cats = Object.entries(state.categories);
+  $('#addbody').innerHTML = `<form class="panel formgrid" id="cf">
+    <label class="wide">Title<input name="title" required maxlength="120" value="${esc(p.title || '')}" placeholder="e.g. Asparagus smell detection"></label>
+    <label>SNP (rsID)<input name="rsid" required value="${esc(p.rsid || '')}" placeholder="rs4481887"></label>
+    <label>Counted allele (forward strand)<select name="allele">${['A', 'C', 'G', 'T'].map((a) => `<option ${p.allele === a ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
+    <div class="wide" id="cgeno"></div>
+    <label>Category<select name="category">${cats.map(([k, n]) => `<option value="${k}" ${(p.category || 'other') === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+    <label>Evidence tier<select name="evidence">${['A', 'B', 'C', 'D'].map((t) => `<option value="${t}" ${(p.evidence || 'C') === t ? 'selected' : ''}>${t} · ${esc(state.tiers[t].name)}</option>`).join('')}</select></label>
+    <label>Genes<input name="genes" value="${esc(p.genes || '')}" placeholder="comma-separated, e.g. LRP1"></label>
+    <label>Source link<input name="url" type="url" value="${esc(p.url || '')}" placeholder="https://pubmed.ncbi.nlm.nih.gov/..."></label>
+    <label class="wide">What it is<textarea name="description" rows="3">${esc(p.description || '')}</textarea></label>
+    <label class="wide">Caveats<textarea name="caveats" rows="2"></textarea></label>
+    ${[0, 1, 2].map((n) => `<label>Label for ${n} cop${n === 1 ? 'y' : 'ies'}<input name="l${n}" value="${esc((p.labels || {})[n] || '')}" placeholder="${['No copies', 'One copy', 'Two copies'][n]}"></label>`).join('')}
+    <div class="wide faint" style="font-size:.85rem">Mark as worth a closer look:
+      ${[0, 1, 2].map((n) => `<label class="inl"><input type="checkbox" name="n${n}"> ${n} cop${n === 1 ? 'y' : 'ies'}</label>`).join('')}</div>
+    <div class="wide" style="display:flex;gap:.6rem;align-items:center"><button class="btn primary">Save trait</button><span id="cmsg" class="faint"></span></div>
+  </form>
+  <p class="faint" style="font-size:.82rem">Tip: write the allele on the forward (+) strand of GRCh37, as in 23andMe and AncestryDNA files. The genotype preview above shows
+    what your file has at that SNP, so you can check the allele exists. User-added traits are labelled "Added by you" everywhere.</p>`;
+  const f = $('#cf');
+  const preview = debounce(async () => {
+    const rs = f.rsid.value.trim().toLowerCase();
+    if (!/^rs\d+$/.test(rs)) { $('#cgeno').innerHTML = ''; return; }
+    const d = await api(`/api/snp/${rs}`);
+    $('#cgeno').innerHTML = d.call ? `<span class="faint">Your genotype at ${esc(rs)}:</span> <span class="mono">${esc(d.call.genotype)}</span>
+      ${d.call.genotype.includes(f.allele.value) ? copiesBadge(d.call.genotype, f.allele.value, d.call.genotype.split('').filter((x) => x === f.allele.value).length)
+        : `<span class="faint">(your file doesn't contain ${esc(f.allele.value)} here; check the allele and strand)</span>`}`
+      : `<span class="faint">${esc(rs)} isn't on your chip, so this trait will show "not determined" for you.</span>`;
+  }, 250);
+  f.rsid.addEventListener('input', preview); f.allele.addEventListener('change', preview); preview();
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const body = { title: f.title.value, rsid: f.rsid.value, allele: f.allele.value, category: f.category.value, evidence: f.evidence.value,
+      genes: f.genes.value, url: f.url.value, description: f.description.value, caveats: f.caveats.value,
+      labels: { 0: f.l0.value, 1: f.l1.value, 2: f.l2.value }, notable: [0, 1, 2].filter((n) => f[`n${n}`].checked) };
+    $('#cmsg').textContent = 'Saving…';
+    try { const r = await api('/api/custom/save', { method: 'POST', body: JSON.stringify(body) }); await refreshAfterChange(`#/traits/${r.id}`); }
+    catch (err) { $('#cmsg').textContent = err.message; }
+  };
+}
+
+function tabImport() {
+  $('#addbody').innerHTML = `<div class="panel">
+    <p class="muted" style="margin-top:0">Trait packs are YAML files in the same format as Gene Browser's built-in traits (see CONTRIBUTING.md), so people can share
+      collections. Packs are validated before saving and can't run code.</p>
+    <p><label class="btn">Choose a .yaml file…<input type="file" id="pf" accept=".yaml,.yml,text/yaml" hidden></label></p>
+    <p class="faint">or paste it:</p><textarea id="pt" rows="10" style="width:100%" placeholder="- id: my_trait&#10;  title: ..."></textarea>
+    <p><button class="btn primary" id="pi">Import</button> <span class="faint" id="pmsg"></span></p></div>`;
+  let name = 'pasted.yaml';
+  $('#pf').onchange = async (e) => { const file = e.target.files[0]; if (!file) return; name = file.name; $('#pt').value = await file.text(); };
+  $('#pi').onclick = async () => {
+    $('#pmsg').textContent = 'Importing…';
+    try { const r = await api('/api/custom/import', { method: 'POST', body: JSON.stringify({ name, text: $('#pt').value }) });
+      $('#pmsg').textContent = `Imported ${r.imported} traits.`; await refreshAfterChange('#/traits'); }
+    catch (err) { $('#pmsg').textContent = err.message; }
+  };
+}
+
+async function tabMine() {
+  const rows = await api('/api/custom');
+  $('#addbody').innerHTML = rows.length ? `<div class="panel" style="padding:0"><table class="data"><thead><tr><th>Trait</th><th>SNP</th><th>Source</th><th></th></tr></thead><tbody>
+    ${rows.map((t) => `<tr><td><a href="#/traits/${esc(t.id)}">${esc(t.title)}</a></td><td class="mono">${esc(t.rsids.join(', '))}</td>
+      <td>${t.source === 'custom' ? 'Added by you' : esc(t.source)}</td><td><button class="btn small" data-del="${esc(t.id)}">Remove</button></td></tr>`).join('')}</tbody></table></div>`
+    : '<div class="empty">You haven\'t added any traits yet.</div>';
+  $$('[data-del]').forEach((b) => b.addEventListener('click', async () => {
+    if (!(await confirmModal('Remove this trait?', '<p>It will be removed from your trait list. You can add it again later.</p>', 'Remove'))) return;
+    await api('/api/custom/delete', { method: 'POST', body: JSON.stringify({ id: b.dataset.del }) });
+    resetData(); await ensure('summary'); renderShell(); setActiveNav('addtraits'); tabMine();
+  }));
+}
 
 // ---- trait explorer (GWAS-derived, exploratory) -------------------------------------
 const BAND_TEXT = { higher: 'Higher than average', 'somewhat higher': 'Somewhat higher', typical: 'About average',
@@ -1236,6 +1613,8 @@ async function route() {
     else if (page === 'genome') await viewGenome();
     else if (page === 'chromosome') await viewChromosome((parts[1] || '1').toUpperCase(), parts[2]);
     else if (page === 'traits') await viewTraits(parts[1], params);
+    else if (page === 'addtraits') await viewAddTraits(parts[1]);
+    else if (page === 'origins') await viewOrigins();
     else if (page === 'carrier') await viewCarrier();
     else if (page === 'explore') await (parts[1] ? viewExploreTrait(parts[1]) : viewExplore(params));
     else if (page === 'genes') await viewGenes();

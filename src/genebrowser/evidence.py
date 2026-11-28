@@ -36,6 +36,7 @@ CATEGORIES = {
     "fitness": "Fitness & body",
     "sensory": "Senses & taste",
     "behavior": "Behaviour & personality",
+    "other": "Other",
 }
 
 CATEGORY_ORDER = list(CATEGORIES)

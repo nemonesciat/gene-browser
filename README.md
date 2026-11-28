@@ -23,6 +23,10 @@ labels about how strong that science is.
 - **Interactive local app** (`genebrowser serve`): a dashboard with charts, a clickable
   **genome map** you can zoom chromosome by chromosome, searchable **trait** and **gene** lists,
   an **SNP lookup**, and explorers for ClinVar, GWAS associations and polygenic scores.
+- **Add traits**: search the PGS Catalog for published polygenic scores (with the ancestry each was
+  built from) and install them in one click; turn any GWAS association at your markers into a trait
+  card; create your own single-SNP traits; import shared YAML trait packs. Added traits are stored
+  in `~/.genebrowser/traits`, labelled as yours, and sortable alongside the built-in ones.
 - **Trait explorer**: every GWAS Catalog trait with at least 5 independent signals on your chip
   (about 1,500 traits on a typical AncestryDNA file), grouped into categories, with where you sit
   relative to an average person. Clearly labelled exploratory and calibrated across traits.
@@ -39,6 +43,12 @@ labels about how strong that science is.
 - **GWAS Catalog**: thousands of genome-wide significant trait associations (chronotype,
   self-reported tiredness, neuroticism, coffee intake, height, ...), searchable.
 - **Polygenic scores** from the PGS Catalog, with coverage and an approximate percentile.
+- **Genetic origins & world map**: a continental origins estimate and closest reference populations
+  (supervised admixture against the 26 1000 Genomes populations, with bootstrap ranges and
+  clearly stated gaps in the reference set); an interactive world map showing your reference
+  populations, your maternal and paternal lines out of Africa, any curated variant's frequency
+  around the world, and where GWAS participants were recruited; plus links to population-genetics
+  and community resources (African-ancestry, Indigenous, Jewish, Asian and general).
 - **X, Y & mtDNA**: chromosomal sex from X/Y calls, your direct **maternal line** (mtDNA
   haplogroup, PhyloTree 17) and **paternal line** (Y haplogroup, ISOGG tree), with ambiguity
   reported honestly; X-linked traits (G6PD deficiency) read correctly for people with one X;
@@ -129,6 +139,7 @@ Gene Browser's code is MIT licensed. Downloaded databases keep their own terms:
 | [GWAS Catalog](https://www.ebi.ac.uk/gwas/) (NHGRI-EBI) | EMBL-EBI terms of use; please cite |
 | [PGS Catalog](https://www.pgscatalog.org/) | Cite the score's publication and the catalog |
 | [PhyloTree 17](https://www.phylotree.org/) via [genepi/phylotree-rcrs-17](https://github.com/genepi/phylotree-rcrs-17) | MIT; cite van Oven & Kayser 2009 |
+| [Natural Earth](https://www.naturalearthdata.com/) country outlines (map) | Public domain |
 | [Human Phenotype Ontology](https://hpo.jax.org/) annotations (inheritance) | Free with attribution |
 | ISOGG 2016 Y tree via [23andMe/yhaplo](https://github.com/23andMe/yhaplo) | Yhaplo software developed by 23andMe, Inc.; see its licence |
 | [1000 Genomes](https://www.internationalgenome.org/) phased haplotypes via [Ensembl](https://rest.ensembl.org/) (proxy SNPs) | Open data |
@@ -138,7 +149,8 @@ licence). Importers for them may come later as opt-in plugins.
 
 ## Roadmap
 
-- World map of allele frequencies by population (1000 Genomes / gnomAD)
+- More reference populations for origin estimates (Middle Eastern, Jewish, Indigenous, Oceanian), where
+  licences allow
 - Runs-of-homozygosity detection
 - VCF input (whole-genome / exome files)
 - Imputation guide for better polygenic-score coverage
