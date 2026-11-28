@@ -76,6 +76,8 @@ footer { color: var(--muted); font-size: .85rem; margin-top: 3rem; border-top: 1
   <a href="#clinvar">ClinVar</a>
   <a href="#gwas">GWAS associations</a>
   <a href="#pgs">Polygenic scores</a>
+  <a href="#lines">Lineages & origins</a>
+  <a href="#carriers">Carrier status</a>
   <a href="#method">How to read this</a>
 </nav>
 <main>
@@ -202,6 +204,35 @@ footer { color: var(--muted); font-size: .85rem; margin-top: 3rem; border-top: 1
   </details>
   {% endfor %}
   </div>
+  {% endif %}
+</section>
+
+<section id="lines">
+  <h2>Lineages & genetic origins</h2>
+  {% if x.mt and x.mt.status == 'ok' %}<p><b>Maternal line (mtDNA):</b> {{ x.mt.haplogroup }}
+    {% if x.mt.candidates %}<span class="muted">(sub-branch uncertain: {{ x.mt.candidates | join(' or ') }})</span>{% endif %}</p>{% endif %}
+  {% if x.y and x.y.status == 'ok' %}<p><b>Paternal line (Y):</b> {{ x.y.short_name }} <span class="muted mono">{{ x.y.haplogroup }}</span>
+    · {{ x.y.supporting_snps }} supporting / {{ x.y.conflicting_snps }} conflicting SNPs</p>{% endif %}
+  {% if x.origins %}
+  <table><thead><tr><th>Continental origins estimate</th><th>Share</th><th>90% range</th></tr></thead><tbody>
+  {% for c in x.origins.continental %}<tr><td>{{ c.name }}</td><td class="num">{{ c.share | pct }}</td><td class="num muted">{{ c.ci90[0] | pct(0) }}–{{ c.ci90[1] | pct(0) }}</td></tr>{% endfor %}
+  </tbody></table>
+  <p class="muted">Statistical similarity to 1000 Genomes reference samples ({{ x.origins.markers }} markers), not race, ethnicity or identity.
+    Shares under ~10% are often artifacts when your population isn't in the reference set.</p>
+  {% endif %}
+  {% if not x.mt and not x.origins %}<p class="empty">Not available in this report.</p>{% endif %}
+</section>
+
+<section id="carriers">
+  <h2>Carrier status</h2>
+  {% if a.carriers is none %}<p class="empty">Needs ClinVar and inheritance data (<span class="mono">genebrowser db fetch clinvar</span>, <span class="mono">genebrowser db fetch inheritance</span>).</p>
+  {% else %}
+  {% set shown = a.carriers | rejectattr('qc.level', 'equalto', 'probable_false_positive') | list %}
+  {% if shown %}<table><thead><tr><th>Gene</th><th>Finding</th><th>Inheritance</th><th>Call check</th></tr></thead><tbody>
+  {% for f in shown %}<tr><td>{{ f.gene }}</td><td>{{ f.headline }}<br><span class="muted" style="font-size:.85rem">{{ f.meaning }}</span></td>
+    <td>{{ f.mode | replace('_', ' ') }}</td><td>{{ f.qc.label if f.qc else '' }}</td></tr>{% endfor %}
+  </tbody></table>{% else %}<p class="empty">No pathogenic findings beyond probable chip errors.</p>{% endif %}
+  <p class="muted">{{ (a.carriers | length) - (shown | length) }} probable chip error(s) not shown. Confirm anything important with a clinical test.</p>
   {% endif %}
 </section>
 

@@ -22,9 +22,22 @@ def _env() -> Environment:
     return env
 
 
-def render_html(analysis: Analysis, source_name: str) -> str:
+def extras_for(genome) -> dict:
+    """Lineages and genetic-origins estimate for the report (each optional)."""
+    from . import ancestry, lineage
+    out: dict = {}
+    if lineage.available():
+        out["mt"], out["y"] = lineage.call_mt(genome), lineage.call_y(genome)
+    est = ancestry.estimate(genome, bootstraps=8)
+    if est and est.get("status") == "ok":
+        out["origins"] = est
+    return out
+
+
+def render_html(analysis: Analysis, source_name: str, extras: dict | None = None) -> str:
     return _env().get_template("report.html.j2").render(
         a=analysis,
+        x=extras or {},
         source_name=source_name,
         generated=dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
         tiers=TIERS,
@@ -32,8 +45,8 @@ def render_html(analysis: Analysis, source_name: str) -> str:
     )
 
 
-def write_html(analysis: Analysis, out: Path, source_name: str) -> Path:
-    out.write_text(render_html(analysis, source_name), encoding="utf-8")
+def write_html(analysis: Analysis, out: Path, source_name: str, extras: dict | None = None) -> Path:
+    out.write_text(render_html(analysis, source_name, extras), encoding="utf-8")
     return out
 
 

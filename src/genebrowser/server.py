@@ -7,6 +7,7 @@ held in memory for the lifetime of the process and never written to disk.
 from __future__ import annotations
 
 import bisect
+import contextlib
 import json
 import mimetypes
 import re
@@ -210,6 +211,7 @@ class Session:
             "gwas_count": None if a.gwas is None else len(a.gwas),
             "pgs_count": None if a.pgs is None else len(a.pgs),
             "gene_count": len(self.genes),
+            "highlights": self.highlights(),
             "explore_count": None if a.trait_scores is None else len(a.trait_scores),
             "carrier_count": None if a.carriers is None else sum(
                 1 for f in a.carriers if (f.get("qc") or {}).get("level") != "probable_false_positive"),
@@ -294,6 +296,25 @@ class Session:
                 self._cats = dict(con.execute("SELECT term, parent FROM efo_map"))
                 con.close()
         return self._cats
+
+    def highlights(self) -> dict:
+        """Headline results for the overview cards (only what's already computed or cheap)."""
+        out = {}
+        with contextlib.suppress(Exception):  # highlights are optional
+            lin = self.lineage()
+            for k in ("mt", "y"):
+                c = lin.get(k) or {}
+                if c.get("status") == "ok":
+                    out[k] = c.get("short_name") or c.get("haplogroup")
+        anc = getattr(self, "_ancestry", None)
+        est = (anc or {}).get("estimate") or {}
+        if est.get("status") == "ok":
+            top = max(est["continental"], key=lambda c: c["share"])
+            out["origins"] = {"name": top["name"], "share": top["share"]}
+        if self.analysis.carriers is not None:
+            out["carriers"] = sum(1 for f in self.analysis.carriers
+                                  if (f.get("qc") or {}).get("level") != "probable_false_positive")
+        return out
 
     def _descriptions(self) -> dict[str, dict]:
         if getattr(self, "_desc", None) is None:
@@ -706,7 +727,11 @@ def make_handler(app: App, port_ref: list[int]):
                 return self._json(None if s.analysis.pgs is None else
                                   [{**asdict(p), "coverage": p.coverage} for p in s.analysis.pgs])
             if path == "/api/report.html":
-                body = report.render_html(s.analysis, s.name).encode()
+                lin = s.lineage()
+                origins = (s.ancestry_view() or {}).get("estimate")
+                extras = {"mt": lin.get("mt"), "y": lin.get("y") if s.genome.stats()["inferred_chromosomal_sex"].startswith("XY") else None,
+                          "origins": origins if origins and origins.get("status") == "ok" else None}
+                body = report.render_html(s.analysis, s.name, extras).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Disposition", 'attachment; filename="gene_browser_report.html"')

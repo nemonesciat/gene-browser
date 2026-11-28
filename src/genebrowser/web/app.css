@@ -350,3 +350,13 @@ svg .tl { font-size: 10px; fill: var(--text-secondary); }
 
 .def { font-size: .8rem; color: var(--text-secondary); max-width: 70ch; margin: .1rem 0; }
 .defpanel { margin-bottom: 1rem; }
+
+/* polish */
+.navhead { font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); padding: .9rem .65rem .25rem; }
+.startgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: .8rem; }
+.nw { white-space: nowrap; }
+.startcard { display: block; background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius); padding: .85rem 1rem; color: var(--text-primary); box-shadow: var(--shadow); }
+.startcard:hover { border-color: var(--accent); text-decoration: none; }
+.startcard .k { font-weight: 650; }
+.startcard .v { font-size: 1.05rem; margin: .25rem 0; color: var(--accent); }
+.startcard .faint { font-size: .82rem; }

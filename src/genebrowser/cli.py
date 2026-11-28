@@ -50,7 +50,7 @@ def analyze_cmd(raw_file, out, json_out, include_sensitive, no_db, min_stars, tr
     result = analyze.run(genome, include_sensitive=include_sensitive, use_db=not no_db,
                          min_clinvar_stars=min_stars, extra_trait_dirs=list(traits_dir))
     out = out or raw_file.with_name(raw_file.stem + ".report.html")
-    report.write_html(result, out, raw_file.name)
+    report.write_html(result, out, raw_file.name, report.extras_for(genome))
     if json_out:
         json_out.write_text(report.to_json(result), encoding="utf-8")
     called = sum(r.status == "called" for r in result.traits)

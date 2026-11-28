@@ -96,7 +96,7 @@ const state = {
   karyoKinds: new Set(['curated', 'clinvar']),
 };
 function resetData() {
-  Object.assign(state, { summary: null, traits: null, genes: null, genomeMap: null });
+  Object.assign(state, { summary: null, traits: null, genes: null, genomeMap: null, exploreNames: null });
 }
 async function ensure(key) {
   if (state[key]) return state[key];
@@ -167,8 +167,11 @@ applyTheme();
 // shell
 // ---------------------------------------------------------------------------
 const NAV = [
-  ['', 'Overview'], ['genome', 'Genome map'], ['traits', 'Traits'], ['addtraits', 'Add traits'], ['explore', 'Trait explorer'], ['carrier', 'Carrier & risk'], ['genes', 'Genes'], ['story', 'Human story'], ['origins', 'Origins & world map'], ['lineage', 'X, Y & mtDNA'], ['snp', 'SNP lookup'],
-  null, ['clinvar', 'ClinVar'], ['gwas', 'GWAS associations'], ['pgs', 'Polygenic scores'], null, ['about', 'About & data'],
+  ['', 'Overview'],
+  'Your DNA', ['traits', 'Traits'], ['explore', 'Trait explorer'], ['carrier', 'Carrier & risk'], ['genes', 'Genes'], ['genome', 'Genome map'], ['snp', 'SNP lookup'],
+  'Story & world', ['story', 'Human story'], ['origins', 'Origins & world map'], ['lineage', 'X, Y & mtDNA'],
+  'Databases', ['clinvar', 'ClinVar'], ['gwas', 'GWAS associations'], ['pgs', 'Polygenic scores'], ['addtraits', 'Add traits'],
+  null, ['about', 'About & data'],
 ];
 
 function renderShell() {
@@ -178,7 +181,7 @@ function renderShell() {
   <div class="shell">
     <aside class="side">
       <div class="brand">${ICON.logo} Gene Browser</div>
-      <nav class="nav">${NAV.map((n) => n === null ? '<div class="sep"></div>' :
+      <nav class="nav">${NAV.map((n) => n === null ? '<div class="sep"></div>' : typeof n === 'string' ? `<div class="navhead">${esc(n)}</div>` :
         `<a href="#/${n[0]}" data-nav="${n[0]}">${n[1]}${badge[n[0]] != null ? `<span class="badge">${fmt(badge[n[0]])}</span>` : ''}</a>`).join('')}</nav>
       <div class="foot">For curiosity, not medical advice.<br>Your data stays on this computer.<br>v${esc(s.version)}</div>
     </aside>
@@ -226,6 +229,19 @@ function setupSearch() {
       .forEach((t) => items.push({ label: t.title, kind: 'Trait', href: `#/traits/${t.id}` }));
     state.genes.filter((g) => g.gene.toLowerCase().startsWith(ql)).slice(0, 6)
       .forEach((g) => items.push({ label: g.gene, kind: 'Gene', href: `#/gene/${encodeURIComponent(g.gene)}` }));
+    const PAGES = [['story', 'Human story', 'history lineage ancestors timeline'], ['origins', 'Origins & world map', 'map world origins neanderthal migration ancient'],
+      ['lineage', 'X, Y & mtDNA', 'haplogroup maternal paternal mitochondrial y chromosome'], ['carrier', 'Carrier & risk', 'carrier recessive risk odds'],
+      ['explore', 'Trait explorer', 'explorer gwas traits'], ['addtraits', 'Add traits', 'add custom pgs polygenic pack'], ['pgs', 'Polygenic scores', 'pgs polygenic score'],
+      ['genome', 'Genome map', 'chromosome karyogram map'], ['about', 'About & data', 'about data sources licence privacy']];
+    const pageHits = PAGES.filter(([, n, kw]) => n.toLowerCase().includes(ql) || kw.includes(ql)).slice(0, 3)
+      .map(([h, n]) => ({ label: n, kind: 'Page', href: `#/${h}` }));
+    items.unshift(...pageHits);  // pages first: they're what people usually mean
+    items.splice(10);
+    if (state.summary.explore_count) {
+      if (!state.exploreNames) { try { state.exploreNames = (await api('/api/explore')).items.map((i) => i.trait); } catch (_) { state.exploreNames = []; } }
+      state.exploreNames.filter((n) => n.toLowerCase().includes(ql)).slice(0, 4)
+        .forEach((n) => items.push({ label: n, kind: 'Explorer', href: `#/explore/${encodeURIComponent(n)}` }));
+    }
     if (!items.length && state.summary.gwas_count) items.push({ label: `Search GWAS traits for “${q}”`, kind: 'GWAS', href: `#/gwas?q=${encodeURIComponent(q)}` });
     sel = 0;
     box.innerHTML = items.length ? items.map((it, i) => `<a href="${it.href}" class="${i === 0 ? 'sel' : ''}">${esc(it.label)}<span class="kind">${it.kind}</span></a>`).join('')
@@ -352,6 +368,15 @@ async function viewOverview() {
     </div>
     ${tc.hidden_sensitive ? `<div class="notice" style="margin-top:1rem"><b>${tc.hidden_sensitive} sensitive result${tc.hidden_sensitive > 1 ? 's are' : ' is'} hidden.</b>
       Results like APOE (Alzheimer's risk) can be upsetting. You can choose to reveal them on the <a href="#/traits">Traits</a> page.</div>` : ''}
+    <h2 style="margin-top:1.4rem">Start exploring</h2>
+    <div class="startgrid">${[
+      ['#/story', 'Human story', s.highlights && (s.highlights.mt || s.highlights.y) ? `Maternal <span class="nw">${esc(s.highlights.mt || '?')}</span> · paternal <span class="nw">${esc(s.highlights.y || 'n/a')}</span>` : 'Your lines through human history', 'Dated lineages, how you connect to everyone, how ancestors adapted.'],
+      ['#/origins', 'Origins & world map', s.highlights && s.highlights.origins ? `Mostly ${esc(s.highlights.origins.name)} (${pct(s.highlights.origins.share, 0)})` : 'Reference populations & map', 'Origins estimate, Neanderthal DNA, migrations and a time slider.'],
+      ['#/traits', 'Traits', `${tc.called} of ${tc.total} determined`, 'Curated, evidence-graded single-gene traits.'],
+      ['#/explore', 'Trait explorer', s.explore_count == null ? 'Needs the GWAS Catalog' : `${fmt(s.explore_count)} traits`, 'Where you sit for every well-studied trait.'],
+      ['#/carrier', 'Carrier & risk', s.highlights && s.highlights.carriers != null ? `${s.highlights.carriers} finding${s.highlights.carriers === 1 ? '' : 's'} to read` : 'Needs ClinVar', 'Recessive carrier status and relative odds.'],
+      ['#/addtraits', 'Add traits', 'Polygenic scores, GWAS, your own', 'Find more sources and add them.'],
+    ].map(([href, t, big, small]) => `<a class="startcard" href="${href}"><div class="k">${t}</div><div class="v">${big}</div><div class="faint">${small}</div></a>`).join('')}</div>
     <div class="grid2" style="margin-top:1rem">
       <div class="panel"><h2>Worth a closer look</h2>
         ${s.notable.length ? s.notable.slice(0, 8).map((t) => `
@@ -1846,7 +1871,8 @@ async function route() {
   setActiveNav(page === 'chromosome' ? 'genome' : page === 'gene' ? 'genes' : page);
   closeDrawer();
   $('#main').scrollTop = 0;
-  content().innerHTML = '<div class="spinner"></div>';
+  const slow = { origins: 'Working out your genetic origins. The first time takes about 20 seconds.', story: 'Tracing your lineages through the human family tree…' }[page];
+  content().innerHTML = `<div class="spinner"></div>${slow ? `<p class="faint" style="text-align:center">${slow}</p>` : ''}`;
   try {
     if (page === '') await viewOverview();
     else if (page === 'genome') await viewGenome();
