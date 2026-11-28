@@ -39,6 +39,9 @@ labels about how strong that science is.
   (lactose, alcohol, caffeine, folate), drug response (CYP2C19, CYP2C9, VKORC1, SLCO1B1), health
   predispositions (Factor V Leiden, HFE, APOE*), physical traits, fitness, senses and the popular
   "personality genes" (honestly graded as speculative).
+- **Runs of homozygosity**: long stretches where both your copies are identical, drawn on every
+  chromosome and grouped by length, with a plain explanation of what short and long runs mean.
+  The page asks before showing results, since long runs can reveal that a person's parents are related.
 - **Carrier status & risk**: every pathogenic ClinVar match is interpreted through the condition's
   mode of inheritance (Human Phenotype Ontology): carrier, two copies, two variants in one gene,
   dominant, single-X, mitochondrial, with call checks and a plain explanation. Risk variants show
@@ -177,7 +180,6 @@ licence). Importers for them may come later as opt-in plugins.
 
 - More reference populations for origin estimates (Middle Eastern, Jewish, Indigenous, Oceanian), where
   licences allow
-- Runs-of-homozygosity detection
 - VCF input (whole-genome / exome files)
 - Imputation guide for better polygenic-score coverage
 - Opt-in importers for PharmGKB clinical annotations

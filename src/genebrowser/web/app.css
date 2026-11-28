@@ -366,3 +366,11 @@ svg .tl { font-size: 10px; fill: var(--text-secondary); }
 .pbar i { position: absolute; top: -3px; width: 4px; height: 14px; margin-left: -2px; border-radius: 2px; background: var(--text-primary); box-shadow: 0 0 0 2px var(--surface-1); }
 .archtab th, .archtab td { padding: .35rem .55rem; }
 .archtab td:nth-child(3) { width: 100%; }
+
+/* runs of homozygosity */
+.karyo { width: 100%; height: auto; display: block; }
+.karyo text.axis { font-size: 9px; fill: var(--text-muted); }
+.karyo rect[data-tip] { stroke: var(--surface-1); stroke-width: 1; cursor: default; }
+.legend { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; align-items: center; font-size: .82rem; margin-top: .5rem; }
+.legend i { display: inline-block; width: 12px; height: 10px; border-radius: 2px; margin-right: .35rem; vertical-align: -1px; }
+.ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

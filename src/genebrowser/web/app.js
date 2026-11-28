@@ -168,7 +168,7 @@ applyTheme();
 // ---------------------------------------------------------------------------
 const NAV = [
   ['', 'Overview'],
-  'Your DNA', ['traits', 'Traits'], ['explore', 'Trait explorer'], ['carrier', 'Carrier & risk'], ['pgx', 'Drug genes'], ['genes', 'Genes'], ['genome', 'Genome map'], ['snp', 'SNP lookup'],
+  'Your DNA', ['traits', 'Traits'], ['explore', 'Trait explorer'], ['carrier', 'Carrier & risk'], ['pgx', 'Drug genes'], ['roh', 'Homozygosity'], ['genes', 'Genes'], ['genome', 'Genome map'], ['snp', 'SNP lookup'],
   'Story & world', ['story', 'Human story'], ['origins', 'Origins & world map'], ['lineage', 'X, Y & mtDNA'],
   'Databases', ['clinvar', 'ClinVar'], ['gwas', 'GWAS associations'], ['pgs', 'Polygenic scores'], ['addtraits', 'Add traits'],
   null, ['about', 'About & data'],
@@ -904,8 +904,8 @@ async function viewOrigins() {
       <div class="panel"><h2>Closest reference populations</h2>
         <p class="muted" style="margin-top:0">Your DNA modelled as a mix of all 21 unadmixed reference populations. Neighbouring populations are genetically close,
           so the split between them is less certain than the continental total.</p>
-        ${est.populations.filter((p) => p.share >= 0.01).slice(0, 8).map((p) => `<div class="orow you" style="grid-template-columns:minmax(0,15rem) 1fr 3.2rem">
-          <span class="ol" style="white-space:normal"><span class="kind-dot" style="background:${GROUP_COLOR[p.group]}"></span>${esc(p.name)}</span>
+        ${est.populations.filter((p) => p.share >= 0.01).slice(0, 8).map((p) => `<div class="orow you" style="grid-template-columns:minmax(0,20rem) 1fr 3.2rem">
+          <span class="ol ell" data-tip="${esc(p.name)}"><span class="kind-dot" style="background:${GROUP_COLOR[p.group]}"></span>${esc(p.name)}</span>
           <span class="ob"><i style="width:${p.share * 100}%;background:${GROUP_COLOR[p.group]}"></i></span><span class="ov num">${pct(p.share, 0)}</span></div>`).join('')}
       </div>
     </div>`}
@@ -1335,6 +1335,75 @@ function selectionPanel(s) {
       <td class="n">${Math.abs(x.sds).toFixed(1)}</td><td class="mono">${esc(x.rising)}</td><td class="n">${x.rising_freq != null ? pct(x.rising_freq, 0) : ''}</td>
       <td class="n">${x.copies}</td><td>${esc((x.traits || []).join('; '))}</td></tr>`).join('')}</tbody></table></div>
     <p class="faint" style="font-size:.8rem;margin-bottom:0">Field et al. 2016, Science 354:760; data CC0 (Dryad doi:10.5061/dryad.kd58f).</p></div>`;
+}
+
+// ---- runs of homozygosity ---------------------------------------------------------------
+const rohState = { shown: false };
+const rohColor = (mb) => (mb >= 16 ? 'var(--seq-6)' : mb >= 8 ? 'var(--seq-5)' : mb >= 4 ? 'var(--seq-4)' : 'var(--seq-3)');
+function rohKaryogram(d) {
+  const chroms = Object.keys(d.lengths);
+  const maxLen = Math.max(...Object.values(d.lengths));
+  const W = 1000, rowH = 13, lab = 30, H = chroms.length * rowH + 4;
+  const x = (bp) => lab + (bp / maxLen) * (W - lab - 6);
+  const rows = chroms.map((ch, i) => {
+    const y = i * rowH + 4;
+    const segs = d.segments.filter((s) => s.chrom === ch).map((s) => `<rect x="${x(s.start).toFixed(1)}" y="${y}" width="${Math.max(2, x(s.end) - x(s.start)).toFixed(1)}"
+      height="9" rx="2" fill="${rohColor(s.mb)}" data-tip="${esc(`<b>Chromosome ${ch}</b>${(s.start / 1e6).toFixed(1)}–${(s.end / 1e6).toFixed(1)} Mb · ${s.mb.toFixed(1)} Mb long · ${fmt(s.snps)} SNPs`)}"></rect>`).join('');
+    return `<text x="${lab - 8}" y="${y + 8}" text-anchor="end" class="axis">${ch}</text>
+      <rect x="${lab}" y="${y + 3}" width="${(x(d.lengths[ch]) - lab).toFixed(1)}" height="4" rx="2" fill="var(--grid)"></rect>${segs}`;
+  }).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" class="karyo" role="img" aria-label="Runs of homozygosity on each chromosome">${rows}</svg>`;
+}
+function rohScale(d) {
+  const rows = [...d.reference.map((r) => ({ label: r.label, mb: r.mb, you: false })), { label: 'You', mb: d.long_mb, you: true }];
+  const max = Math.max(...rows.map((r) => r.mb), 1);
+  return `<div class="odds">${rows.map((r) => `<div class="orow${r.you ? ' you' : ''}" style="grid-template-columns:minmax(0,15rem) 1fr 4.5rem">
+    <span class="ol ell" data-tip="${esc(r.label)}">${r.you ? '<b>You</b>' : esc(r.label)}</span>
+    <span class="ob"><i style="width:${Math.max(r.mb > 0 ? 0.6 : 0, (r.mb / max) * 100)}%;${r.you ? 'background:var(--accent)' : 'background:var(--seq-2)'}"></i></span>
+    <span class="ov num nw">${r.you ? '' : '~'}${fmt(Math.round(r.mb))} Mb</span></div>`).join('')}</div>`;
+}
+async function viewRoh() {
+  const intro = `<div class="pagehead"><div><h1>Runs of homozygosity</h1>
+      <div class="muted">Long stretches where the DNA you got from your mother and your father is identical, because both copies trace back to one shared ancestor.</div></div></div>`;
+  if (!rohState.shown) {
+    content().innerHTML = `${intro}
+      <div class="panel" style="max-width:52rem"><h2>Before you look</h2>
+      <p>Short runs are normal: everyone has them, and they mostly reflect the size and history of the populations your ancestors lived in.
+        <b>Long runs can show that your parents are related to each other</b>, for example as cousins, sometimes without their knowing.
+        Some people would rather not find that out by surprise.</p>
+      <p class="muted">Nothing here is stored or sent anywhere. You can come back to this page later.</p>
+      <button class="btn" id="rohshow">Show my results</button></div>`;
+    $('#rohshow').onclick = () => { rohState.shown = true; viewRoh(); };
+    return;
+  }
+  const d = await api('/api/roh');
+  const maxC = Math.max(1, ...d.classes.map((c) => c.mb));
+  content().innerHTML = `${intro}
+    <div class="tiles">
+      <div class="tile"><div class="k">Total in runs</div><div class="v">${d.total_mb.toFixed(0)} Mb</div><div class="faint" style="font-size:.8rem">${pct(d.froh, 1)} of the ${fmt(d.genome_mb)} Mb your chip spans</div></div>
+      <div class="tile"><div class="k">Runs found</div><div class="v">${fmt(d.count)}</div><div class="faint" style="font-size:.8rem">each at least 1 Mb and 100 SNPs</div></div>
+      <div class="tile"><div class="k">In long runs (8 Mb+)</div><div class="v">${d.long_mb.toFixed(0)} Mb</div><div class="faint" style="font-size:.8rem">the part that reflects recent shared ancestry</div></div>
+    </div>
+    <div class="panel" style="margin-top:1rem"><h2>Where the runs are</h2>
+      <div class="chart">${rohKaryogram(d)}</div>
+      <div class="legend faint">${[['1–4 Mb', 2], ['4–8 Mb', 5], ['8–16 Mb', 10], ['16 Mb+', 20]].map(([l, v]) => `<span class="nw"><i style="background:${rohColor(v)}"></i>${l}</span>`).join('')}
+        <span>Hover a run for its position. Gaps in the grey tracks are centromeres and regions chips don't cover.</span></div></div>
+    <div class="grid2" style="margin-top:1rem">
+      <div class="panel"><h2>By length</h2>
+        ${d.classes.map((c) => `<div class="orow" style="grid-template-columns:5.5rem 1fr 7.5rem">
+          <span class="ol nw">${c.lo}${c.hi ? `–${c.hi}` : '+'} Mb</span><span class="ob"><i style="width:${(c.mb / maxC) * 100}%;background:${rohColor(c.lo + 0.1)}"></i></span>
+          <span class="ov num nw">${fmt(c.count)} · ${c.mb.toFixed(0)} Mb</span></div>`).join('')}
+        <p class="muted" style="margin-bottom:0">Short runs come from shared ancestors many centuries back. Populations that were small or isolated for a long time
+          (for example Finnish, Ashkenazi Jewish, Indigenous American or many island populations) carry more of them; African populations, the oldest and most
+          diverse, carry the fewest. Totals of a few tens of Mb in short runs are typical for people of European ancestry on chips like yours.</p></div>
+      <div class="panel"><h2>Long runs, compared</h2>
+        <p class="muted" style="margin-top:0">Expected total in long runs for a child of related parents. Real values scatter widely around these averages, and a single
+          long run can come from a more distant shared ancestor. This is not a test of anyone's relationship.</p>
+        ${rohScale(d)}</div>
+    </div>
+    <p class="faint" style="font-size:.8rem;margin-top:1rem">Method: PLINK-style sliding-window scan (windows of ${d.settings.window} SNPs, ≤${d.settings.max_het} heterozygous and ≤${d.settings.max_missing} missing calls;
+      runs ≥${d.settings.min_kb / 1000} Mb, ≥${d.settings.min_snps} SNPs, ≤1 SNP per ${d.settings.max_kb_per_snp} kb, split at gaps over ${d.settings.max_gap_kb / 1000} Mb).
+      Interpretation after Ceballos et al. 2018 (Nat Rev Genet) and McQuillan et al. 2008 (AJHG). Chips undercount short runs.</p>`;
 }
 
 // ---- carrier status & risk ------------------------------------------------------------
@@ -1977,6 +2046,7 @@ async function route() {
     else if (page === 'origins') await viewOrigins();
     else if (page === 'carrier') await viewCarrier();
     else if (page === 'pgx') await viewPgx();
+    else if (page === 'roh') await viewRoh();
     else if (page === 'explore') await (parts[1] ? viewExploreTrait(parts[1]) : viewExplore(params));
     else if (page === 'genes') await viewGenes();
     else if (page === 'lineage') await viewLineage();
