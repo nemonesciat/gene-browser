@@ -1,0 +1,46 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "gene-browser"
+version = "0.1.0"
+description = "Explore your own consumer DNA raw data (23andMe, AncestryDNA, ...) against freely available genetic knowledge. Local-only, for curiosity, not medical advice."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+authors = [{ name = "Gene Browser contributors" }]
+keywords = ["genetics", "23andme", "ancestrydna", "snp", "clinvar", "gwas", "polygenic-score"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: End Users/Desktop",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+dependencies = [
+  "click>=8.1",
+  "jinja2>=3.1",
+  "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+genebrowser = "genebrowser.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/nemonesciat/gene-browser"
+Issues = "https://github.com/nemonesciat/gene-browser/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/genebrowser"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"

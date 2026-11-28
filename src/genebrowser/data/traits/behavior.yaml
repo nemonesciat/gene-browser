@@ -1,0 +1,56 @@
+# Curated traits: behaviour & personality.
+# Honest note: almost every single-gene personality claim from the 2000s failed to replicate
+# in large studies. Personality is influenced by thousands of variants of tiny effect. For
+# genome-wide associations with traits like neuroticism, chronotype or self-reported
+# tiredness, see the GWAS section of the report (after `genebrowser db fetch gwas`).
+
+- id: comt_val158met
+  title: '"Warrior / worrier" (COMT Val158Met)'
+  category: behavior
+  evidence: D
+  genes: [COMT]
+  description: >
+    COMT breaks down dopamine in the prefrontal cortex. Val158 is a faster enzyme than Met158.
+    Small early studies linked Met/Met to better working memory but more anxiety ("worrier")
+    and Val/Val to stress resilience ("warrior"). Large studies have not confirmed meaningful
+    effects on personality.
+  rule:
+    type: genotype
+    rsid: rs4680
+    outcomes:
+      GG: {label: Val/Val ("warrior" in pop-science terms), flag: info}
+      AG: {label: Val/Met (intermediate), flag: info}
+      AA: {label: Met/Met ("worrier" in pop-science terms), flag: info}
+
+- id: oxtr_rs53576
+  title: Empathy / sociability (OXTR rs53576)
+  category: behavior
+  evidence: D
+  genes: [OXTR]
+  description: >
+    A variant in the oxytocin receptor gene was linked in small studies to empathy and
+    stress reactivity. A large meta-analysis found no reliable association.
+  rule:
+    type: genotype
+    rsid: rs53576
+    outcomes:
+      GG: {label: GG (linked to higher empathy in early small studies), flag: info}
+      AG: {label: AG, flag: info}
+      AA: {label: AA, flag: info}
+
+- id: bdnf_val66met
+  title: Memory & stress response (BDNF Val66Met)
+  category: behavior
+  evidence: C
+  genes: [BDNF]
+  description: >
+    BDNF supports learning and memory. The Met66 allele reduces activity-dependent BDNF
+    release in cell studies; human links to episodic memory and mood are inconsistent.
+  rule:
+    type: allele_count
+    rsid: rs6265
+    allele: T
+    outcomes:
+      0: {label: Val/Val, flag: info}
+      1: {label: Val/Met, flag: info}
+      2: {label: Met/Met, flag: info}

@@ -1,0 +1,471 @@
+"""Local web app: ``genebrowser serve``.
+
+A small JSON API plus a static single-page UI, served only on 127.0.0.1. The genome is
+held in memory for the lifetime of the process and never written to disk.
+"""
+
+from __future__ import annotations
+
+import bisect
+import json
+import mimetypes
+import re
+import threading
+import webbrowser
+from collections import defaultdict
+from dataclasses import asdict
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib import resources
+from urllib.parse import parse_qs, unquote, urlparse
+
+from . import __version__, analyze, report, store
+from .curated import TraitResult, load_traits
+from .evidence import CATEGORIES, TIERS
+from .genome import Genome
+from .genomeref import CENTROMERES, CHROMOSOMES, LENGTHS
+from .parsers import UnsupportedFormatError, load_genome_bytes
+
+MAX_UPLOAD = 200 * 1024 * 1024
+_GENE_SPLIT = re.compile(r"\s+-\s+|,\s*|;\s*")
+
+
+def trait_to_dict(r: TraitResult, genome: Genome) -> dict:
+    t = r.trait
+    positions = []
+    for rs in t.rsids:
+        c = genome.get(rs)
+        if c:
+            positions.append({"rsid": rs, "chrom": c.chrom, "pos": c.pos})
+    return {
+        "id": t.id, "title": t.title, "category": t.category,
+        "category_name": CATEGORIES[t.category], "evidence": t.evidence,
+        "evidence_name": TIERS[t.evidence]["name"], "genes": t.genes,
+        "description": t.description, "caveats": t.caveats, "sensitive": t.sensitive,
+        "references": t.references, "rsids": t.rsids, "status": r.status, "label": r.label,
+        "summary": r.summary, "flag": r.flag, "genotypes": r.genotypes, "positions": positions,
+    }
+
+
+class Session:
+    """Everything derived from one loaded genome."""
+
+    def __init__(self, genome: Genome, name: str, include_sensitive: bool = False):
+        self.genome = genome
+        self.name = name
+        self.include_sensitive = include_sensitive
+        self.analysis = analyze.run(genome, include_sensitive=include_sensitive)
+        self._index()
+
+    # -- indexes ------------------------------------------------------------------
+
+    def _index(self) -> None:
+        g = self.genome
+        self.traits = [trait_to_dict(r, g) for r in self.analysis.traits]
+
+        # sorted positions per chromosome for fast range queries
+        per: dict[str, list] = defaultdict(list)
+        for c in g.calls.values():
+            per[c.chrom].append(c)
+        self.by_chrom = {k: sorted(v, key=lambda c: c.pos) for k, v in per.items()}
+        self.pos_index = {k: [c.pos for c in v] for k, v in self.by_chrom.items()}
+
+        findings: list[dict] = []
+        genes: dict[str, dict] = {}
+
+        def gene_entry(name: str, chrom: str, pos: int) -> dict:
+            e = genes.setdefault(name, {"gene": name, "chrom": chrom, "pos": pos, "traits": [],
+                                        "clinvar": [], "gwas_traits": set(), "rsids": set()})
+            return e
+
+        for t in self.traits:
+            for p in t["positions"]:
+                findings.append({"kind": "curated", "rsid": p["rsid"], "chrom": p["chrom"],
+                                 "pos": p["pos"], "label": t["title"],
+                                 "detail": t["label"] or "not determined", "flag": t["flag"],
+                                 "ref": t["id"]})
+                for gn in t["genes"]:
+                    e = gene_entry(gn, p["chrom"], p["pos"])
+                    if t["id"] not in [x["id"] for x in e["traits"]]:
+                        e["traits"].append({"id": t["id"], "title": t["title"],
+                                            "label": t["label"], "evidence": t["evidence"]})
+                    e["rsids"].add(p["rsid"])
+
+        for h in self.analysis.clinvar or []:
+            c = g.get(h.rsid)
+            findings.append({"kind": "clinvar", "rsid": h.rsid, "chrom": c.chrom, "pos": c.pos,
+                             "label": f"{h.gene} {h.significance}",
+                             "detail": "; ".join(h.phenotypes[:2]), "flag": "notable",
+                             "ref": h.rsid})
+            if h.gene:
+                for gn in h.gene.split(";"):
+                    e = gene_entry(gn, c.chrom, c.pos)
+                    e["clinvar"].append({"rsid": h.rsid, "significance": h.significance,
+                                         "stars": h.stars})
+                    e["rsids"].add(h.rsid)
+
+        gwas_by_snp: dict[str, list] = defaultdict(list)
+        for grp in self.analysis.gwas or []:
+            for hit in grp.hits:
+                if hit["copies"]:
+                    gwas_by_snp[hit["rsid"]].append(grp.trait)
+                for gn in _GENE_SPLIT.split(hit["gene"] or ""):
+                    gn = gn.strip()
+                    if gn and gn != "NR":
+                        c = g.get(hit["rsid"])
+                        e = gene_entry(gn, c.chrom, c.pos)
+                        e["gwas_traits"].add(grp.trait)
+                        e["rsids"].add(hit["rsid"])
+        for rs, traits in gwas_by_snp.items():
+            c = g.get(rs)
+            findings.append({"kind": "gwas", "rsid": rs, "chrom": c.chrom, "pos": c.pos,
+                             "label": f"{len(traits)} GWAS trait{'s' if len(traits) != 1 else ''}",
+                             "detail": ", ".join(sorted(set(traits))[:4]), "flag": "info",
+                             "ref": rs})
+
+        self.findings = findings
+        self.findings_by_chrom: dict[str, list] = defaultdict(list)
+        for f in findings:
+            self.findings_by_chrom[f["chrom"]].append(f)
+        self.genes = sorted(
+            ({**e, "gwas_traits": sorted(e["gwas_traits"]), "rsids": sorted(e["rsids"])}
+             for e in genes.values()),
+            key=lambda e: (-(len(e["traits"]) * 100 + len(e["clinvar"]) * 10 + len(e["gwas_traits"])),
+                           e["gene"]))
+        self.gene_map = {e["gene"].upper(): e for e in self.genes}
+
+    # -- API views ------------------------------------------------------------------
+
+    def summary(self) -> dict:
+        a, g = self.analysis, self.genome
+        classes = {"homozygous": 0, "heterozygous": 0, "haploid": 0, "no_call": 0, "other": 0}
+        for c in g.calls.values():
+            if not c.is_called:
+                classes["no_call"] += 1
+            elif not c.is_snv:
+                classes["other"] += 1
+            elif len(c.alleles) == 1:
+                classes["haploid"] += 1
+            elif c.alleles[0] == c.alleles[1]:
+                classes["homozygous"] += 1
+            else:
+                classes["heterozygous"] += 1
+        chroms = []
+        for ch in CHROMOSOMES:
+            calls = self.by_chrom.get(ch, [])
+            dip = [c for c in calls if c.is_snv and len(c.alleles) == 2]
+            het = sum(c.alleles[0] != c.alleles[1] for c in dip)
+            chroms.append({"chrom": ch, "markers": len(calls),
+                           "called": sum(c.is_called for c in calls),
+                           "het_rate": het / len(dip) if dip else None,
+                           "findings": len(self.findings_by_chrom.get(ch, []))})
+        tiers = defaultdict(lambda: defaultdict(int))
+        for t in self.traits:
+            tiers[t["category"]][t["evidence"]] += 1
+        return {
+            "name": self.name, "version": __version__, "stats": g.stats(),
+            "genotype_classes": classes, "chromosomes": chroms,
+            "trait_counts": {
+                "total": len(self.traits),
+                "called": sum(t["status"] == "called" for t in self.traits),
+                "notable": sum(t["flag"] == "notable" and t["status"] == "called" for t in self.traits),
+                "hidden_sensitive": a.hidden_sensitive,
+                "by_category": [{"category": c, "name": CATEGORIES[c], **dict(tiers[c])}
+                                for c in CATEGORIES if c in tiers],
+            },
+            "notable": [t for t in self.traits if t["flag"] == "notable" and t["status"] == "called"],
+            "clinvar_count": None if a.clinvar is None else len(a.clinvar),
+            "gwas_count": None if a.gwas is None else len(a.gwas),
+            "pgs_count": None if a.pgs is None else len(a.pgs),
+            "gene_count": len(self.genes),
+            "include_sensitive": self.include_sensitive,
+            "tiers": TIERS, "categories": CATEGORIES,
+        }
+
+    def genome_map(self) -> dict:
+        out = []
+        for ch in CHROMOSOMES:
+            length = LENGTHS[ch]
+            nbins = max(4, round(length / 5e6))
+            bins = [0] * nbins
+            for p in self.pos_index.get(ch, []):
+                bins[min(nbins - 1, int(p / length * nbins))] += 1
+            out.append({"chrom": ch, "length": length, "centromere": CENTROMERES.get(ch),
+                        "density": bins,
+                        "findings": [{k: f[k] for k in ("kind", "rsid", "pos", "label", "flag")}
+                                     for f in self.findings_by_chrom.get(ch, [])]})
+        return {"chromosomes": out}
+
+    def chromosome(self, ch: str, start: int, end: int, nbins: int) -> dict:
+        length = LENGTHS.get(ch, 0)
+        end = min(end or length, length)
+        span = max(1, end - start)
+        nbins = max(10, min(nbins, 1000))
+        counts, hets, dips = [0] * nbins, [0] * nbins, [0] * nbins
+        calls = self.by_chrom.get(ch, [])
+        pos = self.pos_index.get(ch, [])
+        lo, hi = bisect.bisect_left(pos, start), bisect.bisect_right(pos, end)
+        for c in calls[lo:hi]:
+            b = min(nbins - 1, int((c.pos - start) / span * nbins))
+            counts[b] += 1
+            if c.is_snv and len(c.alleles) == 2:
+                dips[b] += 1
+                hets[b] += c.alleles[0] != c.alleles[1]
+        bins = [{"start": start + i * span // nbins, "end": start + (i + 1) * span // nbins,
+                 "markers": counts[i], "het": hets[i] / dips[i] if dips[i] else None}
+                for i in range(nbins)]
+        findings = [f for f in self.findings_by_chrom.get(ch, []) if start <= f["pos"] <= end]
+        return {"chrom": ch, "length": length, "start": start, "end": end,
+                "centromere": CENTROMERES.get(ch), "markers_in_view": hi - lo,
+                "bins": bins, "findings": findings}
+
+    def markers(self, ch: str, start: int, end: int, offset: int, limit: int) -> dict:
+        pos = self.pos_index.get(ch, [])
+        lo, hi = bisect.bisect_left(pos, start), bisect.bisect_right(pos, end or 10**10)
+        annotated = {f["rsid"]: f["kind"] for f in self.findings_by_chrom.get(ch, [])}
+        rows = [{"rsid": c.rsid, "pos": c.pos, "genotype": c.alleles or "--",
+                 "annotated": annotated.get(c.rsid)}
+                for c in self.by_chrom.get(ch, [])[lo + offset: min(hi, lo + offset + limit)]]
+        return {"total": hi - lo, "offset": offset, "rows": rows}
+
+    def snp(self, rsid: str) -> dict:
+        c = self.genome.get(rsid)
+        out = {"rsid": rsid, "found": c is not None,
+               "call": None if c is None else {"chrom": c.chrom, "pos": c.pos,
+                                               "genotype": c.alleles or "--"},
+               "traits": [t for t in self.traits if rsid in t["rsids"]],
+               "clinvar": [], "gwas": [], "pgs": []}
+        if store.db_path().exists():
+            con = store.connect()
+            try:
+                out["clinvar"] = [dict(r) for r in con.execute(
+                    "SELECT gene,name,significance,stars,review_status,phenotypes,ref,alt,variation_id "
+                    "FROM clinvar WHERE rsid=?", (rsid,))]
+                out["gwas"] = [dict(r) for r in con.execute(
+                    "SELECT trait,mapped_trait,risk_allele,gene,p_value,effect,ci_text,risk_freq,pubmed "
+                    "FROM gwas WHERE rsid=? ORDER BY p_value LIMIT 200", (rsid,))]
+                out["pgs"] = [dict(r) for r in con.execute(
+                    "SELECT w.pgs_id, s.trait, w.effect_allele, w.weight FROM pgs_weights w "
+                    "JOIN pgs_scores s USING(pgs_id) WHERE w.rsid=?", (rsid,))]
+            finally:
+                con.close()
+        return out
+
+    def gwas_list(self, q: str) -> list[dict]:
+        q = q.lower().strip()
+        return [{"trait": grp.trait, "tested": grp.tested, "risk_alleles": grp.risk_alleles,
+                 "best_p": grp.hits[0]["p"] if grp.hits else None}
+                for grp in self.analysis.gwas or [] if not q or q in grp.trait.lower()][:2000]
+
+    def gwas_trait(self, name: str) -> dict | None:
+        for grp in self.analysis.gwas or []:
+            if grp.trait == name:
+                return {"trait": grp.trait, "tested": grp.tested,
+                        "risk_alleles": grp.risk_alleles, "hits": grp.hits}
+        return None
+
+
+class App:
+    def __init__(self):
+        self.session: Session | None = None
+        self.lock = threading.Lock()
+
+    def load(self, data: bytes, name: str, include_sensitive: bool = False) -> Session:
+        genome = load_genome_bytes(data, name)
+        s = Session(genome, name, include_sensitive)
+        with self.lock:
+            self.session = s
+        return s
+
+
+def make_handler(app: App, port_ref: list[int]):
+    web = resources.files("genebrowser") / "web"
+
+    class Handler(BaseHTTPRequestHandler):
+        server_version = f"GeneBrowser/{__version__}"
+
+        def log_message(self, fmt, *args):  # keep the console quiet (and free of rsIDs)
+            pass
+
+        # -- helpers ----------------------------------------------------------------
+        def _host_ok(self) -> bool:
+            # Defend against DNS rebinding: only answer to loopback host names.
+            host = (self.headers.get("Host") or "").lower()
+            allowed = {f"127.0.0.1:{port_ref[0]}", f"localhost:{port_ref[0]}"}
+            return host in allowed
+
+        def _send(self, status: int, body: bytes, ctype: str) -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Content-Security-Policy",
+                             "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+                             "connect-src 'self'; frame-ancestors 'none'")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _json(self, obj, status: int = 200) -> None:
+            self._send(status, json.dumps(obj, default=_json_default).encode(), "application/json")
+
+        def _error(self, status: int, msg: str) -> None:
+            self._json({"error": msg}, status)
+
+        def _session(self) -> Session | None:
+            if app.session is None:
+                self._error(HTTPStatus.CONFLICT, "No genome loaded")
+            return app.session
+
+        # -- routing ---------------------------------------------------------------
+        def do_GET(self):
+            if not self._host_ok():
+                return self._error(HTTPStatus.FORBIDDEN, "Bad host")
+            url = urlparse(self.path)
+            q = {k: v[0] for k, v in parse_qs(url.query).items()}
+            path = url.path
+
+            if not path.startswith("/api/"):
+                name = "index.html" if path in ("/", "") else path.lstrip("/")
+                if "/" in name or name.startswith("."):
+                    return self._error(404, "Not found")
+                f = web / name
+                if not f.is_file():
+                    return self._error(404, "Not found")
+                ctype = mimetypes.guess_type(name)[0] or "application/octet-stream"
+                if ctype.startswith("text/") or ctype.endswith("javascript"):
+                    ctype += "; charset=utf-8"
+                return self._send(200, f.read_bytes(), ctype)
+
+            if path == "/api/status":
+                s = app.session
+                con = store.connect() if store.db_path().exists() else None
+                srcs = store.sources(con) if con else []
+                if con:
+                    con.close()
+                return self._json({"loaded": s is not None, "name": s.name if s else None,
+                                   "version": __version__, "sources": srcs,
+                                   "db_path": str(store.db_path())})
+            if path == "/api/traits/catalog":
+                return self._json([{"id": t.id, "title": t.title, "category": t.category,
+                                    "evidence": t.evidence, "sensitive": t.sensitive}
+                                   for t in load_traits()])
+
+            s = self._session()
+            if s is None:
+                return
+            i = lambda k, d=0: int(q.get(k, d) or d)
+            if path == "/api/summary":
+                return self._json(s.summary())
+            if path == "/api/traits":
+                return self._json({"traits": s.traits,
+                                   "hidden_sensitive": s.analysis.hidden_sensitive})
+            if path == "/api/genes":
+                return self._json(s.genes)
+            if path.startswith("/api/gene/"):
+                e = s.gene_map.get(unquote(path[len("/api/gene/"):]).upper())
+                return self._json(e) if e else self._error(404, "Gene not found in your results")
+            if path == "/api/genome":
+                return self._json(s.genome_map())
+            if path.startswith("/api/chromosome/"):
+                ch = path.rsplit("/", 1)[1].upper()
+                if ch not in LENGTHS:
+                    return self._error(404, "Unknown chromosome")
+                return self._json(s.chromosome(ch, i("start"), i("end"), i("bins", 300)))
+            if path == "/api/markers":
+                ch = q.get("chrom", "1").upper()
+                return self._json(s.markers(ch, i("start"), i("end"), i("offset"),
+                                            min(i("limit", 100), 500)))
+            if path.startswith("/api/snp/"):
+                return self._json(s.snp(unquote(path[len("/api/snp/"):]).strip().lower()))
+            if path == "/api/clinvar":
+                return self._json(None if s.analysis.clinvar is None
+                                  else [asdict(h) for h in s.analysis.clinvar])
+            if path == "/api/gwas":
+                return self._json(None if s.analysis.gwas is None else s.gwas_list(q.get("q", "")))
+            if path == "/api/gwas/trait":
+                r = s.gwas_trait(q.get("name", ""))
+                return self._json(r) if r else self._error(404, "Trait not found")
+            if path == "/api/pgs":
+                return self._json(None if s.analysis.pgs is None else
+                                  [{**asdict(p), "coverage": p.coverage} for p in s.analysis.pgs])
+            if path == "/api/report.html":
+                body = report.render_html(s.analysis, s.name).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Disposition", 'attachment; filename="gene_browser_report.html"')
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                return self.wfile.write(body)
+            return self._error(404, "Unknown endpoint")
+
+        def do_POST(self):
+            if not self._host_ok():
+                return self._error(HTTPStatus.FORBIDDEN, "Bad host")
+            # Block cross-site form posts: browsers always send Origin on POST.
+            origin = self.headers.get("Origin")
+            if origin and origin not in (f"http://127.0.0.1:{port_ref[0]}",
+                                         f"http://localhost:{port_ref[0]}"):
+                return self._error(HTTPStatus.FORBIDDEN, "Bad origin")
+            path = urlparse(self.path).path
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > MAX_UPLOAD:
+                return self._error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "File too large")
+            body = self.rfile.read(length) if length else b""
+
+            try:
+                if path == "/api/load":
+                    name = unquote(self.headers.get("X-Filename") or "upload")[:200]
+                    s = app.load(body, name)
+                    return self._json({"ok": True, "name": s.name, "markers": len(s.genome)})
+                if path == "/api/demo":
+                    from . import demo
+                    s = app.load(demo.generate().encode(), "Synthetic demo genome")
+                    return self._json({"ok": True, "name": s.name, "markers": len(s.genome)})
+                if path == "/api/sensitive":
+                    s = self._session()
+                    if s is None:
+                        return
+                    want = bool(json.loads(body or b"{}").get("include"))
+                    with app.lock:
+                        app.session = Session(s.genome, s.name, want)
+                    return self._json({"ok": True, "include_sensitive": want})
+                if path == "/api/unload":
+                    with app.lock:
+                        app.session = None
+                    return self._json({"ok": True})
+            except UnsupportedFormatError as e:
+                return self._error(HTTPStatus.UNPROCESSABLE_ENTITY, str(e))
+            return self._error(404, "Unknown endpoint")
+
+    return Handler
+
+
+def _json_default(o):
+    if isinstance(o, set):
+        return sorted(o)
+    raise TypeError(type(o))
+
+
+def serve(port: int = 8765, open_browser: bool = True, initial: tuple[bytes, str] | None = None,
+          demo: bool = False) -> None:
+    app = App()
+    if initial:
+        app.load(*initial)
+    elif demo:
+        from . import demo as demo_mod
+        app.load(demo_mod.generate().encode(), "Synthetic demo genome")
+    port_ref = [port]
+    httpd = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app, port_ref))
+    port_ref[0] = httpd.server_address[1]
+    url = f"http://127.0.0.1:{port_ref[0]}/"
+    print(f"Gene Browser running at {url}  (local only; Ctrl+C to stop)")
+    if open_browser:
+        threading.Timer(0.6, webbrowser.open, args=(url,)).start()
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopped. Your genome was only held in memory and is now gone.")
+    finally:
+        httpd.server_close()

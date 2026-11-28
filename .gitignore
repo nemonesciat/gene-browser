@@ -1,0 +1,40 @@
+# ---------------------------------------------------------------
+# NEVER commit real genetic data. These patterns are a safety net,
+# not a guarantee — keep your raw files outside this repository.
+# ---------------------------------------------------------------
+genome_*.txt
+genome_*.zip
+*AncestryDNA*.txt
+*AncestryDNA*.zip
+*_raw_data*
+*raw-data*
+*.vcf
+*.vcf.gz
+my_dna/
+private/
+reports/
+*.report.html
+gene_browser_report*.html
+
+# Local knowledge cache (downloaded public databases)
+.genebrowser/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local Claude Code settings
+.claude/

@@ -1,0 +1,88 @@
+# Curated traits: physical, fitness and sensory traits.
+
+- id: eye_color_herc2
+  title: Eye colour (HERC2/OCA2)
+  category: physical
+  evidence: A
+  genes: [HERC2, OCA2]
+  description: >
+    rs12913832 sits in an enhancer that controls OCA2, a pigment gene. It is the single
+    biggest genetic factor behind blue versus brown eyes in Europeans.
+  caveats: Green, hazel and grey eyes involve several other genes; this marker alone can't predict them.
+  rule:
+    type: genotype
+    rsid: rs12913832
+    outcomes:
+      GG: {label: Likely blue or light eyes, flag: info}
+      AG: {label: Likely brown or hazel eyes (green possible), flag: info}
+      AA: {label: Likely brown eyes, flag: info}
+
+- id: red_hair_mc1r
+  title: Red hair & freckling (MC1R R151C)
+  category: physical
+  evidence: B
+  genes: [MC1R]
+  description: >
+    MC1R variants switch pigment production from dark eumelanin to red/yellow pheomelanin.
+    R151C is one of the main "red hair" variants.
+  caveats: Red hair usually needs two MC1R variants, and other common ones (R160W, D294H) are not checked here.
+  rule:
+    type: allele_count
+    rsid: rs1805007
+    allele: T
+    outcomes:
+      0: {label: R151C not present, flag: info}
+      1: {label: One R151C copy (more freckling / sun sensitivity likely), flag: info}
+      2: {label: Two R151C copies (red hair likely), flag: info}
+
+- id: earwax_abcc11
+  title: Earwax type & body odour (ABCC11)
+  category: physical
+  evidence: A
+  genes: [ABCC11]
+  description: >
+    One amino-acid change in ABCC11 determines wet versus dry earwax and also reduces
+    underarm odour. Dry earwax is the majority type in East Asia and rare in Europe and Africa.
+  rule:
+    type: genotype
+    rsid: rs17822931
+    outcomes:
+      CC: {label: Wet earwax, flag: info}
+      CT: {label: Wet earwax, flag: info}
+      TT: {label: "Dry earwax, likely less underarm odour", flag: info}
+
+- id: muscle_actn3
+  title: Muscle fibre type (ACTN3 R577X)
+  category: fitness
+  evidence: C
+  genes: [ACTN3]
+  description: >
+    ACTN3 makes alpha-actinin-3, found in fast-twitch muscle fibres. About 18% of people carry
+    two copies of the R577X stop variant and produce none of it. XX is rare among elite sprinters
+    and somewhat more common among endurance athletes.
+  caveats: It explains a tiny fraction of athletic ability; plenty of XX people are excellent sprinters.
+  rule:
+    type: genotype
+    rsid: rs1815739
+    outcomes:
+      CC: {label: RR - "power" type, flag: info, summary: "Produces alpha-actinin-3 from both copies."}
+      CT: {label: RX - mixed, flag: info}
+      TT: {label: XX - no alpha-actinin-3, flag: info, summary: "Slightly over-represented among endurance athletes."}
+
+- id: cilantro_or6a2
+  title: Cilantro tastes like soap (OR6A2)
+  category: sensory
+  evidence: C
+  genes: [OR6A2]
+  description: >
+    A variant near the olfactory receptor gene OR6A2, which detects aldehydes found in
+    coriander leaves, was associated with perceiving a soapy taste in a large self-reported study.
+  caveats: Small effect; culture and familiarity strongly influence cilantro dislike.
+  rule:
+    type: allele_count
+    rsid: rs72921001
+    allele: A
+    outcomes:
+      0: {label: Less likely to find cilantro soapy, flag: info}
+      1: {label: Slightly more likely to find cilantro soapy, flag: info}
+      2: {label: More likely to find cilantro soapy, flag: info}

@@ -1,0 +1,109 @@
+# Curated traits: pharmacogenomics.
+# NEVER start, stop or change a medication based on these results. A full pharmacogenomic
+# test calls complete star alleles from many variants; consumer chips see only a few.
+
+- id: cyp2c19_star2
+  title: CYP2C19*2 (reduced-function allele)
+  category: drug_response
+  evidence: A
+  genes: [CYP2C19]
+  description: >
+    CYP2C19 processes clopidogrel (which it must activate), many SSRIs, proton pump
+    inhibitors and others. *2 is the most common loss-of-function allele worldwide.
+    Clinical guidelines (CPIC) exist for several drugs.
+  caveats: >
+    Your actual metabolizer status depends on other alleles too (*3, *17 and rarer ones).
+    Consumer chips may miss some of them.
+  rule:
+    type: allele_count
+    rsid: rs4244285
+    allele: A
+    outcomes:
+      0: {label: No *2 alleles detected, flag: typical, summary: "Doesn't rule out other CYP2C19 variants."}
+      1: {label: One *2 allele (possibly intermediate metabolizer), flag: notable, summary: "Worth mentioning if a prescriber ever considers clopidogrel or a pharmacogenomic test."}
+      2: {label: Two *2 alleles (possibly poor metabolizer), flag: notable, summary: "Clinically relevant for several drugs; confirm with a clinical test before it informs any decision."}
+  references:
+    - {title: "CPIC guidelines", url: "https://cpicpgx.org/guidelines/"}
+
+- id: cyp2c19_star17
+  title: CYP2C19*17 (increased-function allele)
+  category: drug_response
+  evidence: A
+  genes: [CYP2C19]
+  description: >
+    The *17 promoter variant increases CYP2C19 expression, so some drugs are cleared faster.
+  rule:
+    type: allele_count
+    rsid: rs12248560
+    allele: T
+    outcomes:
+      0: {label: No *17 alleles, flag: typical}
+      1: {label: One *17 allele (possibly rapid metabolizer), flag: notable}
+      2: {label: Two *17 alleles (possibly ultrarapid metabolizer), flag: notable}
+
+- id: cyp2c9_star2
+  title: CYP2C9*2
+  category: drug_response
+  evidence: A
+  genes: [CYP2C9]
+  description: >
+    CYP2C9 metabolises warfarin, phenytoin and many NSAIDs. *2 moderately reduces activity.
+  rule:
+    type: allele_count
+    rsid: rs1799853
+    allele: T
+    outcomes:
+      0: {label: No *2 alleles, flag: typical}
+      1: {label: One *2 allele, flag: notable}
+      2: {label: Two *2 alleles, flag: notable}
+
+- id: cyp2c9_star3
+  title: CYP2C9*3
+  category: drug_response
+  evidence: A
+  genes: [CYP2C9]
+  description: >
+    *3 strongly reduces CYP2C9 activity; it is a major factor in warfarin and phenytoin dosing
+    guidelines.
+  rule:
+    type: allele_count
+    rsid: rs1057910
+    allele: C
+    outcomes:
+      0: {label: No *3 alleles, flag: typical}
+      1: {label: One *3 allele, flag: notable}
+      2: {label: Two *3 alleles, flag: notable}
+
+- id: vkorc1_warfarin
+  title: Warfarin sensitivity (VKORC1 -1639G>A)
+  category: drug_response
+  evidence: A
+  genes: [VKORC1]
+  description: >
+    VKORC1 is warfarin's target. The -1639A allele lowers its expression, so less warfarin
+    is needed for the same effect. Together with CYP2C9 it is part of FDA-labelled dosing tables.
+  rule:
+    type: allele_count
+    rsid: rs9923231
+    allele: T
+    outcomes:
+      0: {label: Typical warfarin sensitivity, flag: typical}
+      1: {label: Increased warfarin sensitivity, flag: notable}
+      2: {label: High warfarin sensitivity, flag: notable}
+
+- id: slco1b1_statin
+  title: Statin muscle side-effects (SLCO1B1)
+  category: drug_response
+  evidence: A
+  genes: [SLCO1B1]
+  description: >
+    SLCO1B1 moves statins into the liver. The 521T>C variant reduces transport, raising blood
+    levels of some statins (especially simvastatin) and the risk of muscle pain or myopathy.
+  rule:
+    type: allele_count
+    rsid: rs4149056
+    allele: C
+    outcomes:
+      0: {label: Typical statin transport, flag: typical}
+      1: {label: Somewhat increased risk of simvastatin myopathy, flag: notable}
+      2: {label: Increased risk of simvastatin myopathy, flag: notable}

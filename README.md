@@ -1,0 +1,126 @@
+# Gene Browser
+
+**Explore your own DNA raw data: free, open source, and 100% on your own computer.**
+
+If you've had your DNA tested by 23andMe, AncestryDNA, MyHeritage or FamilyTreeDNA, you can
+download a "raw data" file with hundreds of thousands of your genotypes. Gene Browser reads that
+file and cross-references it with freely available genetic knowledge, so you can browse what is
+known about your own variants without paying for another analysis service.
+
+> **Not medical advice.** Gene Browser is for curiosity and education. It is not a diagnostic
+> tool and makes no medical claims. Consumer genotyping chips make errors, especially for rare
+> variants. If something you find concerns you, take it to a doctor or genetic counsellor and ask
+> about clinical-grade confirmation testing. See [DISCLAIMER.md](DISCLAIMER.md).
+
+## Why
+
+Your DNA is part of your life and experience. People who paid to be genotyped, and have their raw
+data in hand, should be able to explore it as far as current public science allows, with honest
+labels about how strong that science is.
+
+## What it does
+
+- **Interactive local app** (`genebrowser serve`): a dashboard with charts, a clickable
+  **genome map** you can zoom chromosome by chromosome, searchable **trait** and **gene** lists,
+  an **SNP lookup**, and explorers for ClinVar, GWAS associations and polygenic scores.
+- **Curated traits** with an **evidence grade (A–D)** on every result, covering metabolism
+  (lactose, alcohol, caffeine, folate), drug response (CYP2C19, CYP2C9, VKORC1, SLCO1B1), health
+  predispositions (Factor V Leiden, HFE, APOE*), physical traits, fitness, senses and the popular
+  "personality genes" (honestly graded as speculative).
+- **ClinVar**: variants in your file that NCBI's ClinVar lists as pathogenic, risk factors or
+  drug-response markers, with review-star ratings and a prominent false-positive warning.
+- **GWAS Catalog**: thousands of genome-wide significant trait associations (chronotype,
+  self-reported tiredness, neuroticism, coffee intake, height, ...), searchable.
+- **Polygenic scores** from the PGS Catalog, with coverage and an approximate percentile.
+- **Static HTML report** (`genebrowser analyze`): a single offline file you can keep.
+
+\* Sensitive results such as APOE are **hidden unless you explicitly ask** for them.
+
+## Privacy
+
+- Your genome is processed **in memory on your machine**. It is never uploaded anywhere.
+- The web app listens only on `127.0.0.1` and rejects requests addressed to any other host name.
+- The only network traffic is downloading **public** reference databases when you ask for them.
+- The report and app load no external scripts, fonts or trackers.
+
+## Quick start
+
+Requires Python 3.10+.
+
+```bash
+git clone https://github.com/nemonesciat/gene-browser
+cd gene-browser
+python -m venv .venv
+# Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
+pip install -e .
+
+genebrowser serve                     # opens the app in your browser; drop your file in
+genebrowser serve path/to/genome.txt  # or load a file straight away
+genebrowser serve --demo              # try it with synthetic (made-up) data
+```
+
+Optional: download public databases (a one-off, a few hundred MB, stored in `~/.genebrowser`):
+
+```bash
+genebrowser db fetch clinvar          # NCBI ClinVar (public domain)
+genebrowser db fetch gwas             # NHGRI-EBI GWAS Catalog
+genebrowser db pgs PGS000001          # any polygenic score by PGS Catalog ID
+genebrowser db status
+```
+
+Other commands:
+
+```bash
+genebrowser analyze genome.txt -o report.html [--json results.json] [--include-sensitive]
+genebrowser info genome.txt           # format, build, call rate, inferred chromosomal sex
+genebrowser traits                    # list curated traits with evidence tiers
+```
+
+If a download URL has moved, fetch the file manually and use
+`genebrowser db import clinvar|gwas|pgs <file>`.
+
+## Supported files
+
+| Vendor | File | Notes |
+|---|---|---|
+| 23andMe | `genome_*.txt` or the `.zip` | v3, v4, v5 chips |
+| AncestryDNA | `AncestryDNA.txt` or the `.zip` | |
+| MyHeritage / FamilyTreeDNA | `.csv` | `RSID,CHROMOSOME,POSITION,RESULT` |
+
+`.gz` and `.zip` are handled automatically.
+
+## Evidence tiers
+
+| Tier | Meaning |
+|---|---|
+| **A** Well established | Replicated many times, large effect, used clinically or in textbooks |
+| **B** Moderate | Replicated in large studies; small effect per variant |
+| **C** Preliminary | A few studies, mixed replication |
+| **D** Speculative / for fun | Popular claims that mostly failed to replicate |
+
+## Data sources and licenses
+
+Gene Browser's code is MIT licensed. Downloaded databases keep their own terms:
+
+| Source | Terms |
+|---|---|
+| [ClinVar](https://www.ncbi.nlm.nih.gov/clinvar/) (NCBI) | Public domain |
+| [GWAS Catalog](https://www.ebi.ac.uk/gwas/) (NHGRI-EBI) | EMBL-EBI terms of use; please cite |
+| [PGS Catalog](https://www.pgscatalog.org/) | Cite the score's publication and the catalog |
+
+Not included on purpose: SNPedia (non-commercial licence) and PharmGKB (requires accepting a
+licence). Importers for them may come later as opt-in plugins.
+
+## Roadmap
+
+- World map of allele frequencies by population (1000 Genomes / gnomAD)
+- Runs-of-homozygosity detection
+- VCF input (whole-genome / exome files)
+- Imputation guide for better polygenic-score coverage
+- Opt-in importers for PharmGKB clinical annotations
+- More curated traits (contributions welcome, see [CONTRIBUTING.md](CONTRIBUTING.md))
+
+## Contributing
+
+Adding a trait is a YAML edit. See [CONTRIBUTING.md](CONTRIBUTING.md) for the schema, the
+evidence standards, and the strand-orientation rules. **Never commit real genetic data.**

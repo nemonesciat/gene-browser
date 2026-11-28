@@ -1,0 +1,135 @@
+# Curated traits: metabolism & nutrition.
+# Alleles are on the GRCh37 forward (+) strand, matching 23andMe / AncestryDNA raw files.
+# Schema: see CONTRIBUTING.md
+
+- id: lactase_persistence
+  title: Lactose tolerance (lactase persistence)
+  category: metabolism
+  evidence: A
+  genes: [MCM6, LCT]
+  description: >
+    Most mammals stop producing lactase (the enzyme that digests milk sugar) after weaning.
+    A variant upstream of the LCT gene keeps lactase switched on into adulthood. It spread
+    rapidly in populations with a long history of dairy farming.
+  caveats: >
+    This marker (-13910 C>T) explains most lactase persistence in people of European descent.
+    Other variants cause persistence in parts of Africa and the Middle East and are not
+    covered here, so a "likely intolerant" result is less reliable for those ancestries.
+  rule:
+    type: allele_count
+    rsid: rs4988235
+    allele: A
+    outcomes:
+      0: {label: Likely lactose intolerant as an adult, flag: notable,
+          summary: "No copies of the persistence allele. Most people with this genotype digest less lactose as adults; symptoms vary a lot."}
+      1: {label: Likely lactose tolerant, flag: typical,
+          summary: "One copy of the persistence allele is usually enough to keep producing lactase."}
+      2: {label: Likely lactose tolerant, flag: typical,
+          summary: "Two copies of the persistence allele."}
+  references:
+    - {title: "MedlinePlus Genetics: Lactose intolerance", url: "https://medlineplus.gov/genetics/condition/lactose-intolerance/"}
+
+- id: alcohol_flush_aldh2
+  title: Alcohol flush reaction (ALDH2)
+  category: metabolism
+  evidence: A
+  genes: [ALDH2]
+  description: >
+    ALDH2 clears acetaldehyde, the toxic first breakdown product of alcohol. The Glu504Lys
+    variant (common in East Asian populations) strongly reduces enzyme activity, causing facial
+    flushing, a racing heart and nausea after small amounts of alcohol.
+  caveats: >
+    Carriers who drink regularly despite the flush have a markedly higher risk of oesophageal
+    cancer, because acetaldehyde is a carcinogen. That is one of the better-established
+    gene-by-behaviour interactions.
+  rule:
+    type: allele_count
+    rsid: rs671
+    allele: A
+    outcomes:
+      0: {label: Typical acetaldehyde clearance, flag: typical,
+          summary: "No copies of the low-activity variant."}
+      1: {label: Likely flushes with alcohol, flag: notable,
+          summary: "One copy of the low-activity variant. The enzyme works in teams of four, so one copy already cuts activity sharply."}
+      2: {label: Likely strong alcohol intolerance, flag: notable,
+          summary: "Two copies. Very little ALDH2 activity; even small amounts of alcohol usually cause strong reactions."}
+
+- id: alcohol_metabolism_adh1b
+  title: Alcohol-to-acetaldehyde speed (ADH1B)
+  category: metabolism
+  evidence: B
+  genes: [ADH1B]
+  description: >
+    ADH1B converts alcohol into acetaldehyde. The Arg48His variant makes the enzyme much
+    faster, so acetaldehyde builds up quickly after drinking. In large studies carriers
+    drink less on average and have lower rates of alcohol dependence.
+  rule:
+    type: allele_count
+    rsid: rs1229984
+    allele: T
+    outcomes:
+      0: {label: Typical ADH1B speed, flag: typical, summary: "The most common genotype in European and African populations."}
+      1: {label: Faster alcohol breakdown, flag: notable, summary: "One copy of the fast variant. Associated with less heavy drinking on average."}
+      2: {label: Much faster alcohol breakdown, flag: notable, summary: "Two copies of the fast variant."}
+
+- id: caffeine_cyp1a2
+  title: Caffeine metabolism (CYP1A2)
+  category: metabolism
+  evidence: C
+  genes: [CYP1A2]
+  description: >
+    CYP1A2 breaks down about 95% of caffeine. The -163C>A variant affects how strongly the
+    enzyme can be "switched up" (induced), for example by smoking or heavy coffee drinking.
+  caveats: >
+    Smoking, oral contraceptives, pregnancy and other genes (e.g. AHR) change caffeine
+    clearance far more than this single marker. Studies linking it to heart outcomes are mixed.
+  rule:
+    type: allele_count
+    rsid: rs762551
+    allele: A
+    outcomes:
+      0: {label: Possibly slower caffeine metabolism, flag: notable, summary: "No copies of the highly inducible allele."}
+      1: {label: Possibly slower caffeine metabolism, flag: notable, summary: "One copy of the highly inducible allele."}
+      2: {label: Likely faster caffeine metabolism, flag: typical, summary: "Two copies of the highly inducible allele."}
+
+- id: folate_mthfr_c677t
+  title: Folate processing (MTHFR C677T)
+  category: metabolism
+  evidence: B
+  genes: [MTHFR]
+  description: >
+    MTHFR helps turn dietary folate into its active form. The C677T variant makes the enzyme
+    heat-sensitive, lowering activity to roughly 65% with one copy and 30% with two.
+  caveats: >
+    This variant is extremely common (10-15% of Europeans carry two copies) and is heavily
+    over-marketed online. Medical genetics bodies advise against testing it for clotting
+    risk. Its effect on blood homocysteine is mostly seen when folate intake is low.
+  rule:
+    type: allele_count
+    rsid: rs1801133
+    allele: A
+    outcomes:
+      0: {label: Typical MTHFR activity, flag: typical, summary: "No copies of 677T."}
+      1: {label: Slightly reduced MTHFR activity, flag: typical, summary: "One copy of 677T (very common)."}
+      2: {label: Reduced MTHFR activity, flag: notable, summary: "Two copies of 677T. Usually unremarkable with adequate dietary folate."}
+
+- id: fto_body_weight
+  title: Body weight tendency (FTO)
+  category: metabolism
+  evidence: B
+  genes: [FTO]
+  description: >
+    FTO was the first gene robustly tied to body mass index. Each copy of the risk allele is
+    associated with roughly 1-1.5 kg higher average body weight, apparently by nudging
+    appetite and food choice rather than metabolic rate.
+  caveats: >
+    This is an average over large populations. Regular physical activity weakens the
+    association considerably. Hundreds of other variants and environment matter far more.
+  rule:
+    type: allele_count
+    rsid: rs9939609
+    allele: A
+    outcomes:
+      0: {label: No FTO risk alleles, flag: typical, summary: "Slightly lower average BMI in population studies."}
+      1: {label: One FTO risk allele, flag: typical, summary: "The most common genotype in many populations."}
+      2: {label: Two FTO risk alleles, flag: notable, summary: "Associated with about 2-3 kg higher average weight in studies; strongly modified by activity."}

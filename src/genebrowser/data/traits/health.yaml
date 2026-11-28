@@ -1,0 +1,98 @@
+# Curated traits: health predispositions.
+# These describe population-level associations, not diagnoses. A positive result from a
+# consumer chip should be confirmed with a clinical-grade test before it means anything.
+
+- id: factor_v_leiden
+  title: Factor V Leiden (blood clotting)
+  category: health
+  evidence: A
+  genes: [F5]
+  description: >
+    Factor V Leiden makes a clotting protein resistant to being switched off, raising the risk
+    of venous blood clots (deep vein thrombosis). About 3-8% of people of European descent
+    carry one copy. Most carriers never have a clot.
+  caveats: >
+    Risk is modified by oestrogen-containing contraceptives, pregnancy, surgery, long flights
+    and smoking. Worth mentioning to a doctor if you carry it; confirm with a clinical test.
+  rule:
+    type: allele_count
+    rsid: rs6025
+    allele: T
+    outcomes:
+      0: {label: Factor V Leiden not detected, flag: typical}
+      1: {label: One copy of Factor V Leiden, flag: notable,
+          summary: "Heterozygous carriers have a several-fold higher relative risk of venous clots; the absolute risk stays low for most people."}
+      2: {label: Two copies of Factor V Leiden, flag: notable,
+          summary: "Substantially increased clotting risk. A good reason to talk to a doctor and get clinical confirmation."}
+  references:
+    - {title: "MedlinePlus Genetics: Factor V Leiden thrombophilia", url: "https://medlineplus.gov/genetics/condition/factor-v-leiden-thrombophilia/"}
+
+- id: hfe_hemochromatosis
+  title: Iron overload (HFE hemochromatosis)
+  category: health
+  evidence: A
+  genes: [HFE]
+  description: >
+    Hereditary hemochromatosis makes the body absorb too much iron. Most cases are caused by
+    two copies of C282Y; C282Y combined with H63D gives a milder effect. Many people with
+    high-risk genotypes never develop iron overload (incomplete penetrance), especially women
+    before menopause.
+  rule:
+    type: haplotype
+    handler: hfe
+    rsids: [rs1800562, rs1799945]
+    outcomes:
+      none: {label: No common HFE variants detected, flag: typical}
+      "H63D/-": {label: One H63D copy (carrier), flag: typical, summary: "Very common and rarely of clinical significance on its own."}
+      "C282Y/-": {label: One C282Y copy (carrier), flag: typical, summary: "Carriers usually have normal iron levels."}
+      "H63D/H63D": {label: Two H63D copies, flag: typical, summary: "Usually little or no increase in iron levels."}
+      "C282Y/H63D": {label: C282Y + H63D (compound heterozygote), flag: notable, summary: "Mildly increased risk of raised iron; a simple ferritin blood test can check."}
+      "C282Y/C282Y": {label: Two C282Y copies, flag: notable, summary: "The main genetic cause of hemochromatosis. Iron overload is treatable and easy to monitor; worth discussing with a doctor."}
+  references:
+    - {title: "MedlinePlus Genetics: Hereditary hemochromatosis", url: "https://medlineplus.gov/genetics/condition/hereditary-hemochromatosis/"}
+
+- id: type2_diabetes_tcf7l2
+  title: Type 2 diabetes tendency (TCF7L2)
+  category: health
+  evidence: B
+  genes: [TCF7L2]
+  description: >
+    rs7903146 in TCF7L2 is the strongest single common-variant association with type 2
+    diabetes, affecting insulin secretion. Each copy of the T allele raises relative risk by
+    roughly 1.4x.
+  caveats: Weight, activity, diet and age dominate type 2 diabetes risk.
+  rule:
+    type: allele_count
+    rsid: rs7903146
+    allele: T
+    outcomes:
+      0: {label: Lower-than-average genetic contribution at this marker, flag: typical}
+      1: {label: Slightly increased tendency at this marker, flag: typical}
+      2: {label: Increased tendency at this marker, flag: notable}
+
+- id: apoe
+  title: APOE type (Alzheimer's & cholesterol)
+  category: health
+  evidence: A
+  sensitive: true
+  genes: [APOE]
+  description: >
+    APOE comes in three common forms: e2, e3 and e4. e4 is the strongest common genetic risk
+    factor for late-onset Alzheimer's disease and also raises LDL cholesterol; e2 is mildly
+    protective for Alzheimer's. Many e4 carriers never develop dementia, and many people with
+    Alzheimer's have no e4.
+  caveats: >
+    This result can be emotionally significant and is not actionable as a diagnosis. Consider
+    whether you want to know before revealing it. Genetic counsellors can help put it in
+    context. Because this data is unphased, the rare e1 allele cannot be distinguished.
+  rule:
+    type: haplotype
+    handler: apoe
+    rsids: [rs429358, rs7412]
+    outcomes:
+      e3/e3: {label: e3/e3, flag: typical, summary: "The most common combination; average risk."}
+      e2/e3: {label: e2/e3, flag: typical, summary: "Slightly lower than average Alzheimer's risk."}
+      e2/e2: {label: e2/e2, flag: notable, summary: "Lower Alzheimer's risk; associated with a rare lipid disorder (type III hyperlipoproteinemia) in a minority of people."}
+      e3/e4: {label: e3/e4, flag: notable, summary: "One e4 copy: roughly 2-3x higher relative risk of late-onset Alzheimer's compared with e3/e3."}
+      e2/e4: {label: e2/e4, flag: notable, summary: "One e4 and one e2; the effects partly offset."}
+      e4/e4: {label: e4/e4, flag: notable, summary: "Two e4 copies: substantially higher relative risk. A genetic counsellor is a good next step if this worries you."}

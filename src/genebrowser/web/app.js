@@ -1,0 +1,969 @@
+/* Gene Browser single-page UI. No dependencies, no network calls except to the local API. */
+'use strict';
+
+// ---------------------------------------------------------------------------
+// utilities
+// ---------------------------------------------------------------------------
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
+const fmt = (n) => (n == null ? '–' : Number(n).toLocaleString());
+const pct = (v, d = 1) => (v == null ? '–' : (v * 100).toFixed(d) + '%');
+const sci = (v) => (v == null ? '' : Number(v).toExponential(1));
+const fmtShort = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e4 ? 0 : 1) + 'k' : String(Math.round(n * 100) / 100));
+const fmtBp = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n % 1e6 === 0 ? 0 : 2) + ' Mb' : n >= 1e3 ? (n / 1e3).toFixed(0) + ' kb' : n + ' bp');
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  let j = null;
+  try { j = await r.json(); } catch (_) { /* not json */ }
+  if (!r.ok) throw new Error((j && j.error) || r.statusText);
+  return j;
+}
+
+function niceTicks(max, count = 4) {
+  if (!(max > 0)) return [0, 1];
+  const raw = max / count, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw);
+  const out = [];
+  for (let v = 0; v <= max + step * 0.999; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+function niceRangeTicks(lo, hi, count = 6) {
+  const raw = (hi - lo) / count, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 5, 10].map((m) => m * mag).find((s) => s >= raw);
+  const out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(v);
+  return out;
+}
+const roundedTop = (x, y, w, h, r) => {
+  r = Math.min(r, h, w / 2);
+  return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+};
+
+const KIND = {
+  curated: { name: 'Curated trait', color: 'var(--series-1)' },
+  clinvar: { name: 'ClinVar', color: 'var(--series-2)' },
+  gwas: { name: 'GWAS association', color: 'var(--series-3)' },
+};
+const TIER_COLOR = (t) => `var(--tier-${t})`;
+const SEQ = (f) => (f <= 0 ? 'var(--seq-0)' : `var(--seq-${clamp(Math.ceil(f * 6), 1, 6)})`);
+const ICON = {
+  flag: '<svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 15 14H1z" fill="currentColor"/><path d="M8 6v3.6M8 11.4v.1" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>',
+  search: '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m11 11 3.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+  logo: '<svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M10 3c0 7 12 9 12 16s-12 6-12 10M22 3c0 7-12 9-12 16s12 6 12 10" fill="none" stroke="var(--series-1)" stroke-width="2.6" stroke-linecap="round"/><path d="M12 8h8M11 13h10M11 19h10M12 24h8" stroke="var(--series-3)" stroke-width="2" stroke-linecap="round"/></svg>',
+};
+const tierBadge = (t, inline = false) =>
+  `<span class="tier${inline ? ' inline' : ''}" data-tip="${esc(`<b>Evidence ${t}: ${state.tiers?.[t]?.name || ''}</b>${esc(state.tiers?.[t]?.blurb || '')}`)}"><i style="background:${TIER_COLOR(t)}">${t}</i>${esc(state.tiers?.[t]?.name || '')}</span>`;
+
+// ---------------------------------------------------------------------------
+// state
+// ---------------------------------------------------------------------------
+const state = {
+  status: null, summary: null, traits: null, hiddenSensitive: 0, genes: null, genomeMap: null,
+  tiers: null, categories: null,
+  consent: sessionStorage.getItem('gb-consent') === '1',
+  clinvarGate: sessionStorage.getItem('gb-clinvar') === '1',
+  traitFilter: { cat: 'all', tiers: new Set(['A', 'B', 'C', 'D']), notable: false, q: '' },
+  karyoKinds: new Set(['curated', 'clinvar', 'gwas']),
+};
+function resetData() {
+  Object.assign(state, { summary: null, traits: null, genes: null, genomeMap: null });
+}
+async function ensure(key) {
+  if (state[key]) return state[key];
+  if (key === 'summary') {
+    state.summary = await api('/api/summary');
+    state.tiers = state.summary.tiers; state.categories = state.summary.categories;
+  } else if (key === 'traits') {
+    const t = await api('/api/traits');
+    state.traits = t.traits; state.hiddenSensitive = t.hidden_sensitive;
+  } else if (key === 'genes') state.genes = await api('/api/genes');
+  else if (key === 'genomeMap') state.genomeMap = await api('/api/genome');
+  return state[key];
+}
+
+// ---------------------------------------------------------------------------
+// tooltip, drawer, modal
+// ---------------------------------------------------------------------------
+const tip = $('#tip');
+document.addEventListener('mousemove', (e) => {
+  const t = e.target.closest && e.target.closest('[data-tip]');
+  if (!t) { tip.style.display = 'none'; return; }
+  tip.innerHTML = t.getAttribute('data-tip');
+  tip.style.display = 'block';
+  const pad = 14, r = tip.getBoundingClientRect();
+  let x = e.clientX + pad, y = e.clientY + pad;
+  if (x + r.width > innerWidth - 8) x = e.clientX - r.width - pad;
+  if (y + r.height > innerHeight - 8) y = e.clientY - r.height - pad;
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+});
+document.addEventListener('scroll', () => { tip.style.display = 'none'; }, true);
+
+function openDrawer(html) {
+  $('#drawer').innerHTML = `<button class="btn small close" data-action="close-drawer">Close</button>` + html;
+  $('#drawer').classList.add('open'); $('#scrim').classList.add('open');
+  $('#drawer').scrollTop = 0;
+}
+function closeDrawer() { $('#drawer').classList.remove('open'); $('#scrim').classList.remove('open'); }
+$('#scrim').addEventListener('click', closeDrawer);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeDrawer(); closeModal(); } });
+$('#drawer').addEventListener('click', (e) => { if (e.target.closest('a[href^="#/"]')) closeDrawer(); });
+
+function confirmModal(title, body, okLabel) {
+  return new Promise((resolve) => {
+    $('#modalbox').innerHTML = `<h2>${esc(title)}</h2><div class="muted">${body}</div>
+      <div class="actions"><button class="btn" id="mcancel">Cancel</button><button class="btn primary" id="mok">${esc(okLabel)}</button></div>`;
+    $('#modal').classList.add('open');
+    $('#mcancel').onclick = () => { closeModal(); resolve(false); };
+    $('#mok').onclick = () => { closeModal(); resolve(true); };
+  });
+}
+function closeModal() { $('#modal').classList.remove('open'); }
+
+// theme toggle: system -> light -> dark
+function applyTheme() {
+  const t = localStorage.getItem('gb-theme');
+  if (t) document.documentElement.setAttribute('data-theme', t);
+  else document.documentElement.removeAttribute('data-theme');
+}
+function cycleTheme() {
+  const t = localStorage.getItem('gb-theme');
+  const next = !t ? 'light' : t === 'light' ? 'dark' : null;
+  if (next) localStorage.setItem('gb-theme', next); else localStorage.removeItem('gb-theme');
+  applyTheme(); route();
+}
+applyTheme();
+
+// ---------------------------------------------------------------------------
+// shell
+// ---------------------------------------------------------------------------
+const NAV = [
+  ['', 'Overview'], ['genome', 'Genome map'], ['traits', 'Traits'], ['genes', 'Genes'], ['snp', 'SNP lookup'],
+  null, ['clinvar', 'ClinVar'], ['gwas', 'GWAS associations'], ['pgs', 'Polygenic scores'], null, ['about', 'About & data'],
+];
+
+function renderShell() {
+  const s = state.summary;
+  const badge = { traits: s.trait_counts.called, genes: s.gene_count, clinvar: s.clinvar_count, gwas: s.gwas_count, pgs: s.pgs_count };
+  $('#app').innerHTML = `
+  <div class="shell">
+    <aside class="side">
+      <div class="brand">${ICON.logo} Gene Browser</div>
+      <nav class="nav">${NAV.map((n) => n === null ? '<div class="sep"></div>' :
+        `<a href="#/${n[0]}" data-nav="${n[0]}">${n[1]}${badge[n[0]] != null ? `<span class="badge">${fmt(badge[n[0]])}</span>` : ''}</a>`).join('')}</nav>
+      <div class="foot">For curiosity, not medical advice.<br>Your data stays on this computer.<br>v${esc(s.version)}</div>
+    </aside>
+    <div class="main" id="main">
+      <div class="topbar">
+        <span class="file" title="${esc(s.name)}">${esc(s.name)}</span>
+        <span class="faint num">${fmt(s.stats.markers)} markers</span>
+        <div class="search">${ICON.search}<input id="gsearch" placeholder="Search rsID, gene, trait or chromosome (e.g. rs4988235, LCT, chr7)" autocomplete="off"><div class="suggest" id="suggest"></div></div>
+        <a class="btn" href="/api/report.html" data-tip="Download a single offline HTML report">Export report</a>
+        <button class="btn" data-action="theme" data-tip="Theme: system / light / dark">Theme</button>
+        <button class="btn" data-action="close-file">Close file</button>
+      </div>
+      <div class="content" id="content"></div>
+    </div>
+  </div>`;
+  setupSearch();
+}
+
+async function closeFile() {
+  await api('/api/unload', { method: 'POST' });
+  resetData();
+  location.hash = '#/';
+  boot();
+}
+
+function setActiveNav(key) {
+  $$('.nav a').forEach((a) => a.classList.toggle('active', a.dataset.nav === key));
+}
+
+// global search ----------------------------------------------------------------
+function setupSearch() {
+  const input = $('#gsearch'), box = $('#suggest');
+  let items = [], sel = 0;
+  const go = (i) => { if (items[i]) { location.hash = items[i].href; box.style.display = 'none'; input.value = ''; input.blur(); } };
+  const update = async () => {
+    const q = input.value.trim();
+    if (!q) { box.style.display = 'none'; return; }
+    const ql = q.toLowerCase();
+    items = [];
+    if (/^rs\d+$/i.test(q)) items.push({ label: q.toLowerCase(), kind: 'SNP', href: `#/snp/${ql}` });
+    const chr = ql.replace(/^chr/, '').toUpperCase();
+    if (/^(\d{1,2}|X|Y|MT)$/.test(chr) && (+chr <= 22 || isNaN(+chr))) items.push({ label: `Chromosome ${chr}`, kind: 'Chromosome', href: `#/chromosome/${chr}` });
+    await Promise.all([ensure('genes'), ensure('traits')]);
+    state.traits.filter((t) => t.title.toLowerCase().includes(ql) || t.id.includes(ql)).slice(0, 5)
+      .forEach((t) => items.push({ label: t.title, kind: 'Trait', href: `#/traits/${t.id}` }));
+    state.genes.filter((g) => g.gene.toLowerCase().startsWith(ql)).slice(0, 6)
+      .forEach((g) => items.push({ label: g.gene, kind: 'Gene', href: `#/gene/${encodeURIComponent(g.gene)}` }));
+    if (!items.length && state.summary.gwas_count) items.push({ label: `Search GWAS traits for “${q}”`, kind: 'GWAS', href: `#/gwas?q=${encodeURIComponent(q)}` });
+    sel = 0;
+    box.innerHTML = items.length ? items.map((it, i) => `<a href="${it.href}" class="${i === 0 ? 'sel' : ''}">${esc(it.label)}<span class="kind">${it.kind}</span></a>`).join('')
+      : '<a class="faint">No matches</a>';
+    box.style.display = 'block';
+  };
+  input.addEventListener('input', debounce(update, 120));
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); go(sel); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault(); sel = clamp(sel + (e.key === 'ArrowDown' ? 1 : -1), 0, items.length - 1);
+      $$('a', box).forEach((a, i) => a.classList.toggle('sel', i === sel));
+    }
+  });
+  input.addEventListener('blur', () => setTimeout(() => { box.style.display = 'none'; }, 150));
+}
+
+// ---------------------------------------------------------------------------
+// welcome / upload
+// ---------------------------------------------------------------------------
+function renderWelcome(msg) {
+  $('#app').innerHTML = `
+  <div class="welcome">
+    <div class="brand" style="padding:0 0 1rem">${ICON.logo} Gene Browser</div>
+    <h1>Explore your own DNA</h1>
+    <p class="muted">Load the raw data file you downloaded from 23andMe, AncestryDNA, MyHeritage or FamilyTreeDNA
+      (.txt, .csv, .zip or .gz). It's read into memory on this computer and never uploaded anywhere.</p>
+    <div class="notice" style="margin-top:1rem"><b>For curiosity and education, not medical advice.</b>
+      Consumer DNA chips make errors, especially for rare variants, and most traits depend on many genes plus environment.
+      If something you find concerns you, talk to a doctor or genetic counsellor about clinical confirmation testing.</div>
+    <label class="consent"><input type="checkbox" id="consent" ${state.consent ? 'checked' : ''}>
+      <span>I understand that Gene Browser is not a medical or diagnostic tool, and that some results may be surprising.</span></label>
+    <div class="drop ${state.consent ? '' : 'disabled'}" id="drop">
+      <p><b>Drop your raw data file here</b></p>
+      <p class="muted">or</p>
+      <p><label class="btn primary" style="display:inline-block">Choose file…<input type="file" id="file" hidden></label>
+         &nbsp; <button class="btn" id="demo">Try synthetic demo data</button></p>
+      <p class="faint" id="loadmsg">${msg ? esc(msg) : ''}</p>
+    </div>
+    <div class="points">
+      <div><b>Private by design</b>The app runs only on 127.0.0.1. Nothing about you is sent anywhere.</div>
+      <div><b>Honest evidence grades</b>Every result says how strong the science is, from A (textbook) to D (for fun).</div>
+      <div><b>Open data</b>Add ClinVar, the GWAS Catalog and polygenic scores with <code class="cmd">genebrowser db</code>.</div>
+    </div>
+  </div>`;
+  const consent = $('#consent'), drop = $('#drop');
+  const ok = () => { if (!consent.checked) { $('#loadmsg').textContent = 'Please tick the box above first.'; return false; } return true; };
+  consent.onchange = () => { state.consent = consent.checked; sessionStorage.setItem('gb-consent', consent.checked ? '1' : '0'); drop.classList.toggle('disabled', !consent.checked); };
+  const upload = async (file) => {
+    if (!ok() || !file) return;
+    $('#loadmsg').innerHTML = `Reading ${esc(file.name)}…<div class="spinner"></div>`;
+    try {
+      await api('/api/load', { method: 'POST', body: file, headers: { 'X-Filename': encodeURIComponent(file.name) } });
+      resetData(); boot();
+    } catch (e) { $('#loadmsg').textContent = 'Could not read that file: ' + e.message; }
+  };
+  $('#file').onchange = (e) => upload(e.target.files[0]);
+  $('#demo').onclick = async () => {
+    if (!ok()) return;
+    $('#loadmsg').innerHTML = 'Generating a synthetic genome…<div class="spinner"></div>';
+    await api('/api/demo', { method: 'POST' }); resetData(); boot();
+  };
+  ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', (e) => upload(e.dataTransfer.files[0]));
+}
+
+// ---------------------------------------------------------------------------
+// charts
+// ---------------------------------------------------------------------------
+function barChart(el, items, o = {}) {
+  const W = Math.max(320, el.clientWidth || 600), H = o.height || 220;
+  const m = { t: 10, r: 6, b: 24, l: 44 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const ticks = niceTicks(o.max ?? Math.max(1e-9, ...items.map((d) => d.value || 0)), 4);
+  const top = ticks[ticks.length - 1];
+  const bw = iw / items.length, gap = clamp(bw * 0.28, 2, 10);
+  const yf = o.yFormat || fmtShort;
+  let s = '<g class="grid">';
+  ticks.forEach((t) => {
+    const y = m.t + ih - (t / top) * ih;
+    s += `<line x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}"/><text x="${m.l - 6}" y="${y + 3.5}" text-anchor="end">${yf(t)}</text>`;
+  });
+  s += '</g>';
+  items.forEach((d, i) => {
+    const x = m.l + i * bw + gap / 2, w = bw - gap;
+    const h = d.value == null ? 0 : (d.value / top) * ih, y = m.t + ih - h;
+    s += `<g class="bar" data-tip="${esc(d.tip)}" ${d.href ? `data-href="${esc(d.href)}" style="cursor:pointer"` : ''}>
+      <rect x="${m.l + i * bw}" y="${m.t}" width="${bw}" height="${ih}" fill="transparent"/>
+      ${h > 0 ? `<path d="${roundedTop(x, y, w, h, 4)}" fill="${d.color || o.color || 'var(--series-1)'}"/>` : ''}</g>
+      <text x="${x + w / 2}" y="${H - 7}" text-anchor="middle">${esc(d.label)}</text>`;
+  });
+  s += `<line x1="${m.l}" x2="${W - m.r}" y1="${m.t + ih}" y2="${m.t + ih}" stroke="var(--text-muted)"/>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.title || 'bar chart')}">${s}</svg>`;
+}
+
+function segBar(segs, height = 26) {
+  const total = segs.reduce((a, b) => a + b.value, 0) || 1;
+  return `<div class="hbar" style="height:${height}px">${segs.filter((s) => s.value > 0).map((s) =>
+    `<div style="width:${(s.value / total) * 100}%;background:${s.color}" data-tip="${esc(`<b>${esc(s.label)}</b>${fmt(s.value)} (${pct(s.value / total)})`)}"></div>`).join('')}</div>`;
+}
+const legend = (items) => `<div class="legend">${items.map((i) => `<span><span class="sw" style="background:${i.color}"></span>${esc(i.label)}${i.value != null ? ` <span class="faint num">${i.value}</span>` : ''}</span>`).join('')}</div>`;
+
+// ---------------------------------------------------------------------------
+// views
+// ---------------------------------------------------------------------------
+const content = () => $('#content');
+
+async function viewOverview() {
+  const s = await ensure('summary');
+  const st = s.stats, tc = s.trait_counts;
+  const dbNote = (n) => n == null ? `<span class="faint" style="font-size:1rem;font-weight:500">not installed</span>` : fmt(n);
+  content().innerHTML = `
+    <div class="pagehead"><div><h1>Overview</h1><div class="muted">${esc(st.format)} file · ${esc(st.build)} · inferred chromosomal sex: ${esc(st.inferred_chromosomal_sex)}</div></div></div>
+    <div class="tiles">
+      <div class="tile"><div class="v">${fmt(st.markers)}</div><div class="k">markers in file</div></div>
+      <div class="tile"><div class="v">${pct(st.call_rate)}</div><div class="k">call rate</div></div>
+      <div class="tile"><a class="v" href="#/traits">${tc.called}<span class="faint" style="font-size:1rem"> / ${tc.total}</span></a><div class="k">curated traits determined</div></div>
+      <div class="tile"><a class="v" href="#/traits?notable=1">${tc.notable}</a><div class="k">worth a closer look</div></div>
+      <div class="tile"><a class="v" href="#/genes">${fmt(s.gene_count)}</a><div class="k">genes with findings</div></div>
+      <div class="tile"><a class="v" href="#/clinvar">${dbNote(s.clinvar_count)}</a><div class="k">ClinVar matches</div></div>
+      <div class="tile"><a class="v" href="#/gwas">${dbNote(s.gwas_count)}</a><div class="k">GWAS traits</div></div>
+    </div>
+    ${tc.hidden_sensitive ? `<div class="notice" style="margin-top:1rem"><b>${tc.hidden_sensitive} sensitive result${tc.hidden_sensitive > 1 ? 's are' : ' is'} hidden.</b>
+      Results like APOE (Alzheimer's risk) can be upsetting. You can choose to reveal them on the <a href="#/traits">Traits</a> page.</div>` : ''}
+    <div class="grid2" style="margin-top:1rem">
+      <div class="panel"><h2>Worth a closer look</h2>
+        ${s.notable.length ? s.notable.slice(0, 8).map((t) => `
+          <div style="display:flex;gap:.6rem;align-items:baseline;padding:.4rem 0;border-bottom:1px solid var(--line)">
+            <span class="flag" style="margin:0">${ICON.flag}</span>
+            <div style="flex:1"><a href="#/traits/${t.id}"><b>${esc(t.title)}</b></a><div class="muted" style="font-size:.88rem">${esc(t.label)}</div></div>
+            ${tierBadge(t.evidence, true)}</div>`).join('') : '<p class="muted">Nothing flagged among the curated traits.</p>'}
+        <p class="faint" style="font-size:.82rem;margin-bottom:0">“Worth a closer look” means the result differs from the most common one, not that anything is wrong.</p>
+      </div>
+      <div class="panel"><h2>Curated traits by category and evidence</h2>
+        ${legend(['A', 'B', 'C', 'D'].map((t) => ({ label: `${t} · ${s.tiers[t].name}`, color: TIER_COLOR(t) })))}
+        ${tc.by_category.map((c) => `<div style="display:grid;grid-template-columns:180px 1fr 2.5rem;gap:.6rem;align-items:center;margin:.45rem 0">
+          <a href="#/traits?cat=${c.category}" style="color:var(--text-primary)">${esc(c.name)}</a>
+          ${segBar(['A', 'B', 'C', 'D'].map((t) => ({ label: `${c.name}: evidence ${t}`, value: c[t] || 0, color: TIER_COLOR(t) })), 18)}
+          <span class="num faint" style="text-align:right">${['A', 'B', 'C', 'D'].reduce((a, t) => a + (c[t] || 0), 0)}</span></div>`).join('')}
+      </div>
+    </div>
+    <div class="grid2" style="margin-top:1rem">
+      <div class="panel"><h2>Markers per chromosome</h2><div class="chart" id="c-markers"></div>
+        <div class="tablelink"><a href="#/genome">Open genome map →</a></div></div>
+      <div class="panel"><h2>Heterozygosity per chromosome</h2><div class="chart" id="c-het"></div>
+        <p class="faint" style="font-size:.82rem;margin:.3rem 0 0">Share of two-allele calls where your two copies differ. A single X copy (typical XY) shows as no bar.</p></div>
+    </div>
+    <div class="panel" style="margin-top:1rem"><h2>Genotype composition</h2>
+      ${(() => { const g = s.genotype_classes; const segs = [
+        { label: 'Homozygous', value: g.homozygous, color: 'var(--series-1)' },
+        { label: 'Heterozygous', value: g.heterozygous, color: 'var(--series-2)' },
+        { label: 'Single copy (X/Y/MT)', value: g.haploid, color: 'var(--series-3)' },
+        { label: 'No call', value: g.no_call, color: 'var(--text-muted)' },
+        { label: 'Indel / other', value: g.other, color: 'var(--seq-2)' }];
+        return legend(segs.map((x) => ({ label: x.label, color: x.color, value: fmt(x.value) }))) + segBar(segs); })()}
+    </div>`;
+  const chroms = s.chromosomes.filter((c) => c.markers > 0);
+  barChart($('#c-markers'), chroms.map((c) => ({
+    label: c.chrom, value: c.markers, href: `#/chromosome/${c.chrom}`,
+    tip: `<b>Chromosome ${esc(c.chrom)}</b>${fmt(c.markers)} markers · ${fmt(c.called)} called<br>${fmt(c.findings)} findings · click to browse`,
+  })), { title: 'Markers per chromosome' });
+  barChart($('#c-het'), chroms.filter((c) => c.chrom !== 'MT').map((c) => ({
+    label: c.chrom, value: c.het_rate, href: `#/chromosome/${c.chrom}`,
+    tip: `<b>Chromosome ${esc(c.chrom)}</b>Heterozygosity ${pct(c.het_rate)}`,
+  })), { yFormat: (v) => Math.round(v * 100) + '%', title: 'Heterozygosity per chromosome' });
+}
+
+// ---- genome map (karyogram) --------------------------------------------------
+async function viewGenome() {
+  const gm = await ensure('genomeMap');
+  const counts = { curated: 0, clinvar: 0, gwas: 0 };
+  gm.chromosomes.forEach((c) => c.findings.forEach((f) => counts[f.kind]++));
+  content().innerHTML = `
+    <div class="pagehead"><div><h1>Genome map</h1>
+      <div class="muted">Every chromosome to scale. Shading shows how densely your chip covers each region; ticks mark findings. Click a chromosome to zoom in.</div></div></div>
+    <div class="panel karyo">
+      <div class="legend" id="kkinds">${Object.entries(KIND).map(([k, v]) => `<label><input type="checkbox" value="${k}" ${state.karyoKinds.has(k) ? 'checked' : ''}><span class="sw" style="background:${v.color}"></span>${v.name} <span class="faint num">${fmt(counts[k])}</span></label>`).join('')}
+        <span style="margin-left:auto" class="faint">Marker density: <span class="sw" style="background:var(--seq-1)"></span>low <span class="sw" style="background:var(--seq-6)"></span>high</span></div>
+      <div class="chart" id="karyo"></div>
+    </div>
+    <div class="panel" style="margin-top:1rem"><h2>Findings by chromosome</h2>
+      <table class="data"><thead><tr><th>Chromosome</th><th class="n">Length</th><th class="n">Curated</th><th class="n">ClinVar</th><th class="n">GWAS SNPs</th></tr></thead><tbody>
+      ${gm.chromosomes.map((c) => { const k = { curated: 0, clinvar: 0, gwas: 0 }; c.findings.forEach((f) => k[f.kind]++);
+        return `<tr class="click" data-href="#/chromosome/${c.chrom}"><td>${esc(c.chrom)}</td><td class="n">${fmtBp(c.length)}</td><td class="n">${k.curated}</td><td class="n">${k.clinvar}</td><td class="n">${k.gwas}</td></tr>`; }).join('')}
+      </tbody></table></div>`;
+  $$('#kkinds input').forEach((i) => i.addEventListener('change', () => {
+    i.checked ? state.karyoKinds.add(i.value) : state.karyoKinds.delete(i.value); drawKaryogram($('#karyo'), gm);
+  }));
+  drawKaryogram($('#karyo'), gm);
+}
+
+function drawKaryogram(el, gm) {
+  const W = Math.max(720, el.clientWidth || 1000), chroms = gm.chromosomes;
+  const colW = W / chroms.length, bodyW = clamp(colW * 0.32, 8, 16);
+  const maxLen = Math.max(...chroms.map((c) => c.length)), top = 8, maxH = 360, H = maxH + 40;
+  let dmax = 1;
+  chroms.forEach((c) => c.density.forEach((d) => { if (c.chrom !== 'MT') dmax = Math.max(dmax, d); }));
+  let s = '';
+  chroms.forEach((c, i) => {
+    const cx = i * colW + colW / 2, x0 = cx - bodyW / 2;
+    const h = Math.max(14, (c.length / maxLen) * maxH);
+    const nf = { curated: 0, clinvar: 0, gwas: 0 };
+    c.findings.forEach((f) => nf[f.kind]++);
+    const bh = h / c.density.length;
+    const total = c.density.reduce((a, b) => a + b, 0);
+    s += `<g class="chr" data-chrom="${c.chrom}" data-tip="${esc(`<b>Chromosome ${c.chrom}</b>${fmtBp(c.length)} · ${fmt(total)} markers<br>${nf.curated} curated · ${nf.clinvar} ClinVar · ${nf.gwas} GWAS SNPs`)}">
+      <rect x="${i * colW}" y="0" width="${colW}" height="${H}" fill="transparent"/>
+      <clipPath id="kc${i}"><rect x="${x0}" y="${top}" width="${bodyW}" height="${h}" rx="${bodyW / 2}"/></clipPath>
+      <g clip-path="url(#kc${i})">${c.density.map((d, j) => `<rect x="${x0}" y="${top + j * bh}" width="${bodyW}" height="${bh + 0.5}" fill="${SEQ(c.chrom === 'MT' ? (d ? 1 : 0) : d / dmax)}"/>`).join('')}</g>
+      <rect class="chr-body" x="${x0}" y="${top}" width="${bodyW}" height="${h}" rx="${bodyW / 2}" fill="none"/>`;
+    if (c.centromere) {
+      const y = top + (c.centromere / c.length) * h, d = 4;
+      s += `<path d="M${x0 - 1},${y - d}L${x0 + 3},${y}L${x0 - 1},${y + d}Z M${x0 + bodyW + 1},${y - d}L${x0 + bodyW - 3},${y}L${x0 + bodyW + 1},${y + d}Z" fill="var(--surface-1)"/>`;
+    }
+    s += `<text x="${cx}" y="${top + h + 16}" text-anchor="middle" style="font-weight:600;fill:var(--text-primary)">${c.chrom}</text></g>`;
+    // finding ticks: curated left, ClinVar right, GWAS right-outer
+    c.findings.forEach((f) => {
+      if (!state.karyoKinds.has(f.kind)) return;
+      const y = top + (f.pos / c.length) * h;
+      const [a, b] = f.kind === 'curated' ? [x0 - 9, x0 - 2] : f.kind === 'clinvar' ? [x0 + bodyW + 2, x0 + bodyW + 9] : [x0 + bodyW + 10, x0 + bodyW + 16];
+      s += `<g class="tick" data-rsid="${esc(f.rsid)}" data-tip="${esc(`<b>${esc(f.label)}</b>${esc(f.rsid)} · chr${c.chrom}:${fmt(f.pos)}<br><span class="faint">${KIND[f.kind].name}</span>`)}">
+        <line x1="${a - 2}" x2="${b + 2}" y1="${y}" y2="${y}" stroke="transparent" stroke-width="8"/>
+        <line x1="${a}" x2="${b}" y1="${y}" y2="${y}" stroke="${KIND[f.kind].color}" stroke-width="2" stroke-linecap="round"/></g>`;
+    });
+  });
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Karyogram of your markers and findings">${s}</svg>`;
+  el.querySelector('svg').addEventListener('click', (e) => {
+    const t = e.target.closest('.tick');
+    if (t) { location.hash = `#/snp/${t.dataset.rsid}`; return; }
+    const c = e.target.closest('.chr');
+    if (c) location.hash = `#/chromosome/${c.dataset.chrom}`;
+  });
+}
+
+// ---- chromosome browser ----------------------------------------------------------
+const CHROMS = [...Array(22).keys()].map((i) => String(i + 1)).concat(['X', 'Y', 'MT']);
+
+async function viewChromosome(ch, range) {
+  const gm = await ensure('genomeMap');
+  const meta = gm.chromosomes.find((c) => c.chrom === ch);
+  if (!meta) { content().innerHTML = '<div class="empty">Unknown chromosome.</div>'; return; }
+  const minSpan = Math.min(50000, meta.length);
+  const v = { ch, start: 0, end: meta.length, data: null, req: 0, mOffset: 0 };
+  if (range) { const m = range.match(/^(\d+)-(\d+)$/); if (m) { v.start = +m[1]; v.end = Math.min(+m[2], meta.length); } }
+  if (v.end - v.start < minSpan) v.end = Math.min(meta.length, v.start + minSpan);
+  const kinds = new Set(['curated', 'clinvar', 'gwas']);
+
+  content().innerHTML = `
+    <div class="pagehead"><div><h1>Chromosome ${esc(ch)}</h1><div class="muted" id="rangelbl"></div></div></div>
+    <div class="panel browser">
+      <div class="browser-tools">
+        <select id="chrsel">${CHROMS.map((c) => `<option ${c === ch ? 'selected' : ''}>${c}</option>`).join('')}</select>
+        <button class="btn small" id="zin">Zoom in</button><button class="btn small" id="zout">Zoom out</button>
+        <button class="btn small" id="pl">← Pan</button><button class="btn small" id="pr">Pan →</button>
+        <button class="btn small" id="zreset">Whole chromosome</button>
+        <span class="faint" style="font-size:.82rem">Scroll to zoom · drag to pan · drag on the overview to select a region</span>
+      </div>
+      <div class="legend" id="bkinds">${Object.entries(KIND).map(([k, val]) => `<label><input type="checkbox" value="${k}" checked><span class="sw" style="background:${val.color}"></span>${val.name}</label>`).join('')}</div>
+      <div class="chart" id="bsvg"></div>
+    </div>
+    <div class="grid2" style="margin-top:1rem">
+      <div class="panel"><h2>Findings in view</h2><div id="bfind"></div></div>
+      <div class="panel"><h2>Your markers in view</h2><div id="bmark"></div></div>
+    </div>`;
+
+  const setRange = (s, e) => {
+    let span = clamp(e - s, minSpan, meta.length);
+    s = clamp(s, 0, meta.length - span);
+    v.start = Math.round(s); v.end = Math.round(s + span); v.mOffset = 0;
+    history.replaceState(null, '', `#/chromosome/${ch}/${v.start}-${v.end}`);
+    load();
+  };
+  const load = debounce(async () => {
+    const el = $('#bsvg'); if (!el) return;
+    const id = ++v.req;
+    const iw = (el.clientWidth || 900) - 104;
+    const data = await api(`/api/chromosome/${ch}?start=${v.start}&end=${v.end}&bins=${Math.round(iw / 4)}`);
+    if (id !== v.req) return;
+    v.data = data; draw(); tables();
+  }, 90);
+
+  function draw() {
+    const el = $('#bsvg'); if (!el || !v.data) return;
+    const W = Math.max(600, el.clientWidth || 900), m = { l: 96, r: 8 }, iw = W - m.l - m.r;
+    const span = v.end - v.start, x = (p) => m.l + ((p - v.start) / span) * iw, ox = (p) => m.l + (p / meta.length) * iw;
+    const d = v.data;
+    $('#rangelbl').textContent = `chr${ch}:${fmt(v.start)}–${fmt(v.end)} · ${fmtBp(span)} shown · ${fmt(d.markers_in_view)} of your markers`;
+    const Y = { ov: 8, ruler: 44, mk: 62, mkH: 64, het: 150, hetH: 48, lanes: 222, laneH: 24 };
+    const H = Y.lanes + Y.laneH * 3 + 8;
+    let s = '';
+    // overview
+    const dens = meta.density, dmax = Math.max(1, ...dens), bw = iw / dens.length;
+    s += `<text class="track-label" x="0" y="${Y.ov + 11}">Overview</text><g id="ov" style="cursor:crosshair">
+      <rect x="${m.l}" y="${Y.ov - 4}" width="${iw}" height="22" fill="transparent"/>
+      <clipPath id="ovc"><rect x="${m.l}" y="${Y.ov}" width="${iw}" height="14" rx="7"/></clipPath>
+      <g clip-path="url(#ovc)">${dens.map((dd, j) => `<rect x="${m.l + j * bw}" y="${Y.ov}" width="${bw + 0.5}" height="14" fill="${SEQ(dd / dmax)}"/>`).join('')}</g>
+      <rect x="${m.l}" y="${Y.ov}" width="${iw}" height="14" rx="7" fill="none" stroke="var(--line)"/>
+      ${meta.centromere ? `<circle cx="${ox(meta.centromere)}" cy="${Y.ov + 7}" r="2.5" fill="var(--surface-1)"/>` : ''}
+      <rect x="${ox(v.start)}" y="${Y.ov - 3}" width="${Math.max(2, ox(v.end) - ox(v.start))}" height="20" rx="4" fill="none" stroke="var(--critical)" stroke-width="2"/>
+      <rect id="brush" y="${Y.ov - 3}" height="20" fill="var(--accent)" opacity=".18" width="0"/></g>`;
+    // ruler
+    const rt = niceRangeTicks(v.start, v.end, Math.max(3, Math.floor(iw / 110)));
+    s += `<g class="axis"><line x1="${m.l}" x2="${m.l + iw}" y1="${Y.ruler}" y2="${Y.ruler}"/>${rt.map((t) => `<line x1="${x(t)}" x2="${x(t)}" y1="${Y.ruler - 4}" y2="${Y.ruler}"/><text x="${x(t)}" y="${Y.ruler - 7}" text-anchor="middle">${fmtBp(t)}</text>`).join('')}</g>`;
+    s += `<clipPath id="plot"><rect x="${m.l}" y="${Y.mk - 2}" width="${iw}" height="${H - Y.mk}"/></clipPath><g clip-path="url(#plot)"><g id="pan">`;
+    // markers track
+    const mmax = Math.max(1, ...d.bins.map((b) => b.markers)), bbw = iw / d.bins.length;
+    s += `<line x1="${m.l}" x2="${m.l + iw}" y1="${Y.mk + Y.mkH}" y2="${Y.mk + Y.mkH}" stroke="var(--line)"/>`;
+    d.bins.forEach((b, i) => {
+      if (!b.markers) return;
+      const h = (b.markers / mmax) * Y.mkH;
+      s += `<g data-tip="${esc(`<b>${fmt(b.markers)} markers</b>chr${ch}:${fmt(b.start)}–${fmt(b.end)}`)}"><rect x="${m.l + i * bbw}" y="${Y.mk}" width="${bbw}" height="${Y.mkH}" fill="transparent"/><path d="${roundedTop(m.l + i * bbw + (bbw > 4 ? 0.5 : 0), Y.mk + Y.mkH - h, Math.max(1, bbw - (bbw > 4 ? 1 : 0)), h, 2)}" fill="var(--seq-4)"/></g>`;
+    });
+    // heterozygosity track
+    s += `<line x1="${m.l}" x2="${m.l + iw}" y1="${Y.het + Y.hetH}" y2="${Y.het + Y.hetH}" stroke="var(--line)"/><line x1="${m.l}" x2="${m.l + iw}" y1="${Y.het}" y2="${Y.het}" stroke="var(--grid)"/>`;
+    let path = '', pen = false;
+    d.bins.forEach((b, i) => {
+      if (b.het == null) { pen = false; return; }
+      const px = m.l + (i + 0.5) * bbw, py = Y.het + Y.hetH - b.het * Y.hetH;
+      path += (pen ? 'L' : 'M') + px.toFixed(1) + ',' + py.toFixed(1); pen = true;
+    });
+    s += `<path d="${path}" fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round"/>`;
+    d.bins.forEach((b, i) => { if (b.het != null) s += `<rect x="${m.l + i * bbw}" y="${Y.het}" width="${bbw}" height="${Y.hetH}" fill="transparent" data-tip="${esc(`<b>Heterozygosity ${pct(b.het)}</b>chr${ch}:${fmt(b.start)}–${fmt(b.end)}`)}"/>`; });
+    // findings lanes
+    ['curated', 'clinvar', 'gwas'].forEach((k, li) => {
+      const y = Y.lanes + li * Y.laneH;
+      s += `<line x1="${m.l}" x2="${m.l + iw}" y1="${y + Y.laneH / 2}" y2="${y + Y.laneH / 2}" stroke="var(--grid)"/>`;
+      if (!kinds.has(k)) return;
+      d.findings.filter((f) => f.kind === k).forEach((f) => {
+        const fx = x(f.pos);
+        s += `<g class="tick" data-rsid="${esc(f.rsid)}" style="cursor:pointer" data-tip="${esc(`<b>${esc(f.label)}</b>${esc(f.detail || '')}<br><span class="faint">${esc(f.rsid)} · chr${ch}:${fmt(f.pos)}</span>`)}">
+          <rect x="${fx - 6}" y="${y}" width="12" height="${Y.laneH}" fill="transparent"/>
+          <rect x="${fx - 3}" y="${y + 5}" width="6" height="${Y.laneH - 10}" rx="2" fill="${KIND[k].color}" stroke="var(--surface-1)" stroke-width="1"/></g>`;
+      });
+    });
+    s += '</g></g>';
+    s += `<text class="track-label" x="0" y="${Y.mk + 12}">Markers</text>
+      <text class="track-label" x="0" y="${Y.het + Y.hetH / 2 + 4}">Heterozyg.</text>
+      <text x="${m.l - 4}" y="${Y.het + 4}" text-anchor="end">100%</text><text x="${m.l - 4}" y="${Y.het + Y.hetH}" text-anchor="end">0%</text>
+      ${['Curated', 'ClinVar', 'GWAS'].map((n, i) => `<text class="track-label" x="0" y="${Y.lanes + i * Y.laneH + 16}">${n}</text>`).join('')}`;
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Chromosome ${ch} browser">${s}</svg>`;
+    bindSvg(el.querySelector('svg'), { m, iw, Y, H, ox });
+  }
+
+  function bindSvg(svg, g) {
+    const toPos = (clientX) => {
+      const r = svg.getBoundingClientRect(), sx = (clientX - r.left) * (svg.viewBox.baseVal.width / r.width);
+      return { sx, pos: v.start + ((sx - g.m.l) / g.iw) * (v.end - v.start) };
+    };
+    svg.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const { pos } = toPos(e.clientX), f = e.deltaY > 0 ? 1.3 : 1 / 1.3;
+      const span = clamp((v.end - v.start) * f, minSpan, meta.length);
+      const ratio = (pos - v.start) / (v.end - v.start);
+      setRange(pos - ratio * span, pos - ratio * span + span);
+    }, { passive: false });
+    let drag = null;
+    svg.addEventListener('mousedown', (e) => {
+      const r = svg.getBoundingClientRect(), sy = (e.clientY - r.top) * (svg.viewBox.baseVal.height / r.height);
+      const { sx } = toPos(e.clientX);
+      if (sy < g.Y.ruler - 10) drag = { mode: 'brush', sx0: sx };
+      else drag = { mode: 'pan', sx0: sx, moved: false };
+      e.preventDefault();
+    });
+    const move = (e) => {
+      if (!drag) return;
+      const { sx } = toPos(e.clientX);
+      if (drag.mode === 'pan') {
+        drag.moved = drag.moved || Math.abs(sx - drag.sx0) > 3;
+        svg.classList.add('dragging');
+        svg.querySelector('#pan').setAttribute('transform', `translate(${sx - drag.sx0},0)`);
+      } else {
+        const b = svg.querySelector('#brush'), a = Math.min(sx, drag.sx0), w = Math.abs(sx - drag.sx0);
+        b.setAttribute('x', a); b.setAttribute('width', w);
+      }
+    };
+    const up = (e) => {
+      if (!drag) return;
+      const { sx } = toPos(e.clientX);
+      const d0 = drag; drag = null; svg.classList.remove('dragging');
+      window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up);
+      if (d0.mode === 'pan') {
+        if (!d0.moved) {
+          const t = e.target.closest('.tick');
+          if (t) location.hash = `#/snp/${t.dataset.rsid}`;
+          return;
+        }
+        const dbp = ((sx - d0.sx0) / g.iw) * (v.end - v.start);
+        setRange(v.start - dbp, v.end - dbp);
+      } else {
+        const toChr = (px) => clamp(((px - g.m.l) / g.iw) * meta.length, 0, meta.length);
+        if (Math.abs(sx - d0.sx0) < 4) {
+          const c = toChr(sx), span = v.end - v.start; setRange(c - span / 2, c + span / 2);
+        } else setRange(toChr(Math.min(sx, d0.sx0)), toChr(Math.max(sx, d0.sx0)));
+      }
+    };
+    svg.addEventListener('mousedown', () => { window.addEventListener('mousemove', move); window.addEventListener('mouseup', up); });
+  }
+
+  async function tables() {
+    const d = v.data;
+    const fs = d.findings.filter((f) => kinds.has(f.kind)).sort((a, b) => a.pos - b.pos);
+    $('#bfind').innerHTML = fs.length ? `<table class="data"><thead><tr><th>Position</th><th>Finding</th><th>SNP</th></tr></thead><tbody>
+      ${fs.slice(0, 200).map((f) => `<tr class="click" data-href="#/snp/${esc(f.rsid)}"><td class="num">${fmt(f.pos)}</td>
+        <td><span class="kind-dot" style="background:${KIND[f.kind].color}"></span>${esc(f.label)}<div class="faint" style="font-size:.82rem">${esc(f.detail || '')}</div></td><td class="mono">${esc(f.rsid)}</td></tr>`).join('')}
+      </tbody></table>${fs.length > 200 ? `<p class="faint">Showing 200 of ${fmt(fs.length)}; zoom in to see the rest.</p>` : ''}`
+      : '<div class="empty">No findings in this region.</div>';
+    const mk = await api(`/api/markers?chrom=${ch}&start=${v.start}&end=${v.end}&offset=${v.mOffset}&limit=50`);
+    $('#bmark').innerHTML = mk.total ? `<table class="data"><thead><tr><th>SNP</th><th class="n">Position</th><th>Genotype</th><th></th></tr></thead><tbody>
+      ${mk.rows.map((r) => `<tr class="click" data-href="#/snp/${esc(r.rsid)}"><td class="mono">${esc(r.rsid)}</td><td class="n">${fmt(r.pos)}</td><td class="mono">${esc(r.genotype)}</td>
+        <td>${r.annotated ? `<span class="kind-dot" style="background:${KIND[r.annotated].color}"></span>` : ''}</td></tr>`).join('')}</tbody></table>
+      <div class="pager"><span class="faint">${fmt(v.mOffset + 1)}–${fmt(Math.min(mk.total, v.mOffset + 50))} of ${fmt(mk.total)}</span>
+        <button class="btn small" id="mprev" ${v.mOffset === 0 ? 'disabled' : ''}>Previous</button><button class="btn small" id="mnext" ${v.mOffset + 50 >= mk.total ? 'disabled' : ''}>Next</button></div>`
+      : '<div class="empty">None of your markers fall in this region.</div>';
+    const p = $('#mprev'), n = $('#mnext');
+    if (p) p.onclick = () => { v.mOffset = Math.max(0, v.mOffset - 50); tables(); };
+    if (n) n.onclick = () => { v.mOffset += 50; tables(); };
+  }
+
+  $('#chrsel').onchange = (e) => { location.hash = `#/chromosome/${e.target.value}`; };
+  const span = () => v.end - v.start, mid = () => (v.start + v.end) / 2;
+  $('#zin').onclick = () => setRange(mid() - span() / 4, mid() + span() / 4);
+  $('#zout').onclick = () => setRange(mid() - span(), mid() + span());
+  $('#pl').onclick = () => setRange(v.start - span() / 2, v.end - span() / 2);
+  $('#pr').onclick = () => setRange(v.start + span() / 2, v.end + span() / 2);
+  $('#zreset').onclick = () => setRange(0, meta.length);
+  $$('#bkinds input').forEach((i) => i.addEventListener('change', () => { i.checked ? kinds.add(i.value) : kinds.delete(i.value); draw(); tables(); }));
+  load();
+}
+
+// ---- traits ----------------------------------------------------------------------
+async function viewTraits(openId, params) {
+  await ensure('summary'); await ensure('traits');
+  const f = state.traitFilter;
+  if (params.get('cat')) f.cat = params.get('cat');
+  if (params.get('notable')) f.notable = true;
+  const cats = Object.entries(state.categories);
+  content().innerHTML = `
+    <div class="pagehead"><div><h1>Traits</h1><div class="muted">Hand-curated single-marker findings, each with an evidence grade. Click a card for details.</div></div></div>
+    ${state.hiddenSensitive ? `<div class="notice" style="margin-bottom:1rem;display:flex;gap:1rem;align-items:center"><div style="flex:1"><b>${state.hiddenSensitive} sensitive result${state.hiddenSensitive > 1 ? 's' : ''} hidden</b>
+      For example APOE, the strongest common genetic risk factor for late-onset Alzheimer's disease. It isn't actionable as a diagnosis and can be upsetting.</div>
+      <button class="btn" id="reveal">Reveal…</button></div>` : state.summary.include_sensitive ? `<div class="faint" style="margin-bottom:.8rem">Sensitive results are shown. <button class="btn small" id="hide">Hide them again</button></div>` : ''}
+    <div class="filters">
+      <span class="chip ${f.cat === 'all' ? 'on' : ''}" data-cat="all">All</span>
+      ${cats.map(([k, n]) => `<span class="chip ${f.cat === k ? 'on' : ''}" data-cat="${k}">${esc(n)}</span>`).join('')}
+    </div>
+    <div class="filters">
+      ${['A', 'B', 'C', 'D'].map((t) => `<label class="faint"><input type="checkbox" class="tf" value="${t}" ${f.tiers.has(t) ? 'checked' : ''}> ${tierBadge(t, true)}</label>`).join('')}
+      <label><input type="checkbox" id="notable" ${f.notable ? 'checked' : ''}> Worth a closer look only</label>
+      <input type="search" id="tq" placeholder="Filter by name or gene" value="${esc(f.q)}">
+    </div>
+    <div id="tcards"></div>`;
+  const draw = () => {
+    const q = f.q.toLowerCase();
+    const list = state.traits.filter((t) => (f.cat === 'all' || t.category === f.cat) && f.tiers.has(t.evidence) &&
+      (!f.notable || (t.flag === 'notable' && t.status === 'called')) &&
+      (!q || t.title.toLowerCase().includes(q) || t.genes.join(' ').toLowerCase().includes(q)));
+    const order = Object.keys(state.categories);
+    list.sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category) || a.evidence.localeCompare(b.evidence));
+    $('#tcards').innerHTML = list.length ? `<div class="cards">${list.map((t) => `
+      <div class="card ${t.status === 'called' ? '' : 'nodata'}" data-id="${t.id}">
+        ${tierBadge(t.evidence)}
+        <div class="t">${esc(t.title)}</div>
+        <div class="l">${t.status === 'called' ? esc(t.label) : 'Not determined'}</div>
+        ${t.status === 'called' && t.flag === 'notable' ? `<div class="flag">${ICON.flag} Worth a closer look</div>` : ''}
+        <div class="g">${esc(t.category_name)} · ${esc(t.genes.join(', '))} · <span class="mono">${Object.entries(t.genotypes).map(([k, v2]) => `${esc(k)} ${esc(v2)}`).join(' · ')}</span></div>
+      </div>`).join('')}</div>` : '<div class="empty">No traits match these filters.</div>';
+    $$('#tcards .card').forEach((c) => c.addEventListener('click', () => openTrait(c.dataset.id)));
+  };
+  $$('.chip[data-cat]').forEach((c) => c.addEventListener('click', () => { f.cat = c.dataset.cat; $$('.chip[data-cat]').forEach((x) => x.classList.toggle('on', x === c)); draw(); }));
+  $$('.tf').forEach((i) => i.addEventListener('change', () => { i.checked ? f.tiers.add(i.value) : f.tiers.delete(i.value); draw(); }));
+  $('#notable').onchange = (e) => { f.notable = e.target.checked; draw(); };
+  $('#tq').oninput = (e) => { f.q = e.target.value; draw(); };
+  const rv = $('#reveal');
+  if (rv) rv.onclick = async () => {
+    const ok = await confirmModal('Reveal sensitive results?',
+      `<p>This will show results such as your <b>APOE</b> type, which is associated with the risk of late-onset Alzheimer's disease.</p>
+       <p>These results are probabilistic, not a diagnosis, and there is no treatment decision that depends on them. Many people with higher-risk
+       types never develop the disease. Some people prefer not to know; a genetic counsellor can help if you're unsure.</p>`, 'Show them');
+    if (!ok) return;
+    await api('/api/sensitive', { method: 'POST', body: JSON.stringify({ include: true }) });
+    resetData(); await ensure('summary'); renderShell(); route();
+  };
+  const hd = $('#hide');
+  if (hd) hd.onclick = async () => { await api('/api/sensitive', { method: 'POST', body: JSON.stringify({ include: false }) }); resetData(); await ensure('summary'); renderShell(); route(); };
+  draw();
+  if (openId) openTrait(openId);
+}
+
+function openTrait(id) {
+  const t = state.traits.find((x) => x.id === id);
+  if (!t) return;
+  openDrawer(`
+    <div class="faint" style="margin-top:.2rem">${esc(t.category_name)}</div>
+    <h1 style="margin-top:.2rem">${esc(t.title)}</h1>
+    ${tierBadge(t.evidence, true)}
+    <div class="panel" style="margin-top:1rem">
+      <div style="font-size:1.1rem;font-weight:600">${t.status === 'called' ? esc(t.label) : 'Not determined'}</div>
+      ${t.summary ? `<p class="muted" style="margin:.4rem 0 0">${esc(t.summary)}</p>` : ''}
+      ${t.status === 'called' && t.flag === 'notable' ? `<div class="flag">${ICON.flag} Differs from the most common result. Not a diagnosis.</div>` : ''}
+    </div>
+    <dl class="kv">
+      ${Object.entries(t.genotypes).map(([k, val]) => `<dt>${k.startsWith('rs') ? `<a href="#/snp/${esc(k)}" class="mono">${esc(k)}</a>` : esc(k)}</dt><dd class="mono">${esc(val)}</dd>`).join('')}
+      <dt>Genes</dt><dd>${t.genes.map((g) => `<a href="#/gene/${encodeURIComponent(g)}">${esc(g)}</a>`).join(', ')}</dd>
+      ${t.positions.map((p) => `<dt>Location</dt><dd><a href="#/chromosome/${p.chrom}/${Math.max(0, p.pos - 250000)}-${p.pos + 250000}">chr${esc(p.chrom)}:${fmt(p.pos)}</a></dd>`).join('')}
+    </dl>
+    <h3>About</h3><p>${esc(t.description)}</p>
+    ${t.caveats ? `<h3>Caveats</h3><p>${esc(t.caveats)}</p>` : ''}
+    <h3>Evidence ${t.evidence}: ${esc(t.evidence_name)}</h3><p class="muted">${esc(state.tiers[t.evidence].blurb)}</p>
+    <h3>Read more</h3>
+    <p>${t.rsids.map((r) => `<a href="https://www.ncbi.nlm.nih.gov/snp/${esc(r)}" target="_blank" rel="noreferrer">dbSNP ${esc(r)}</a>`).join(' · ')}
+      ${t.references.map((r) => ` · <a href="${esc(r.url)}" target="_blank" rel="noreferrer">${esc(r.title)}</a>`).join('')}</p>
+    <p class="faint" style="font-size:.8rem">External links open public pages and reveal only which SNP you looked up, not your genotype.</p>`);
+}
+
+// ---- genes -------------------------------------------------------------------------
+async function viewGenes() {
+  const genes = await ensure('genes');
+  let q = '', sortKey = 'score', asc = false;
+  content().innerHTML = `
+    <div class="pagehead"><div><h1>Genes</h1><div class="muted">Genes connected to at least one finding in your data: curated traits, ClinVar matches or GWAS associations.</div></div>
+      <div class="spacer"></div><input type="search" id="gq" placeholder="Filter genes" style="padding:.42rem .7rem;border-radius:8px;border:1px solid var(--line);background:var(--surface-1)"></div>
+    <div class="panel" style="padding:0;overflow:auto;max-height:calc(100vh - 220px)"><table class="data" id="gtable"></table></div>`;
+  const score = (g) => g.traits.length * 100 + g.clinvar.length * 10 + g.gwas_traits.length;
+  const cols = [['gene', 'Gene'], ['loc', 'Location'], ['traits', 'Curated traits'], ['clinvar', 'ClinVar'], ['gwas', 'GWAS traits'], ['snps', 'Your SNPs']];
+  const val = {
+    gene: (g) => g.gene, loc: (g) => CHROMS.indexOf(g.chrom) * 1e10 + g.pos, traits: (g) => g.traits.length,
+    clinvar: (g) => g.clinvar.length, gwas: (g) => g.gwas_traits.length, snps: (g) => g.rsids.length, score,
+  };
+  const draw = () => {
+    const ql = q.toLowerCase();
+    const list = genes.filter((g) => !ql || g.gene.toLowerCase().includes(ql) || g.traits.some((t) => t.title.toLowerCase().includes(ql)));
+    list.sort((a, b) => { const x = val[sortKey](a), y = val[sortKey](b); return (x < y ? -1 : x > y ? 1 : 0) * (asc ? 1 : -1); });
+    $('#gtable').innerHTML = `<thead><tr>${cols.map(([k, n]) => `<th class="sort${['traits', 'clinvar', 'gwas', 'snps'].includes(k) ? ' n' : ''}" data-k="${k}">${n}${sortKey === k ? (asc ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead>
+      <tbody>${list.slice(0, 1000).map((g) => `<tr class="click" data-g="${esc(g.gene)}"><td><b>${esc(g.gene)}</b></td><td class="num">chr${esc(g.chrom)}:${fmt(g.pos)}</td>
+        <td class="n">${g.traits.length ? `${g.traits.length} <span class="faint">${esc(g.traits.map((t) => t.title).join(', ')).slice(0, 60)}</span>` : ''}</td>
+        <td class="n">${g.clinvar.length || ''}</td><td class="n">${g.gwas_traits.length || ''}</td><td class="n">${g.rsids.length}</td></tr>`).join('')}</tbody>`;
+    $$('#gtable th').forEach((th) => th.addEventListener('click', () => { const k = th.dataset.k; if (sortKey === k) asc = !asc; else { sortKey = k; asc = k === 'gene' || k === 'loc'; } draw(); }));
+    $$('#gtable tr[data-g]').forEach((tr) => tr.addEventListener('click', () => { location.hash = `#/gene/${encodeURIComponent(tr.dataset.g)}`; }));
+  };
+  $('#gq').oninput = (e) => { q = e.target.value; draw(); };
+  draw();
+}
+
+async function viewGene(name) {
+  let g;
+  try { g = await api(`/api/gene/${encodeURIComponent(name)}`); } catch (e) {
+    content().innerHTML = `<h1>${esc(name)}</h1><div class="empty">${esc(e.message)}. It may not be on your chip, or no installed database links it to a finding.</div>`; return;
+  }
+  await ensure('traits');
+  const traits = state.traits.filter((t) => g.traits.some((x) => x.id === t.id));
+  content().innerHTML = `
+    <div class="pagehead"><div><div class="faint">Gene</div><h1>${esc(g.gene)}</h1>
+      <div class="muted"><a href="#/chromosome/${g.chrom}/${Math.max(0, g.pos - 500000)}-${g.pos + 500000}">chr${esc(g.chrom)}:${fmt(g.pos)}</a> (nearest finding) ·
+      <a href="https://www.ncbi.nlm.nih.gov/gene/?term=${encodeURIComponent(g.gene)}%5Bsym%5D+AND+human%5Borgn%5D" target="_blank" rel="noreferrer">NCBI Gene</a> ·
+      <a href="https://medlineplus.gov/genetics/gene/${encodeURIComponent(g.gene.toLowerCase())}/" target="_blank" rel="noreferrer">MedlinePlus</a></div></div></div>
+    <div class="tiles" style="margin-bottom:1rem">
+      <div class="tile"><div class="v">${g.traits.length}</div><div class="k">curated traits</div></div>
+      <div class="tile"><div class="v">${g.clinvar.length}</div><div class="k">ClinVar matches</div></div>
+      <div class="tile"><div class="v">${g.gwas_traits.length}</div><div class="k">GWAS traits</div></div>
+      <div class="tile"><div class="v">${g.rsids.length}</div><div class="k">your SNPs</div></div>
+    </div>
+    ${traits.length ? `<h2>Curated traits</h2><div class="cards" style="margin-bottom:1rem">${traits.map((t) => `<div class="card" data-href="#/traits/${t.id}">${tierBadge(t.evidence)}<div class="t">${esc(t.title)}</div><div class="l">${esc(t.label || 'Not determined')}</div></div>`).join('')}</div>` : ''}
+    <div class="grid2">
+      ${g.clinvar.length ? `<div class="panel"><h2>ClinVar</h2><table class="data"><tbody>${g.clinvar.map((c) => `<tr class="click" data-href="#/snp/${esc(c.rsid)}"><td class="mono">${esc(c.rsid)}</td><td>${esc(c.significance)}</td><td>${'★'.repeat(c.stars)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      ${g.gwas_traits.length ? `<div class="panel"><h2>GWAS traits</h2>${g.gwas_traits.slice(0, 60).map((t) => `<a class="chip" style="display:inline-block;margin:.15rem;color:var(--text-primary)" href="#/gwas/${encodeURIComponent(t)}">${esc(t)}</a>`).join('')}</div>` : ''}
+      <div class="panel"><h2>Your SNPs in this gene's findings</h2>${g.rsids.map((r) => `<a class="mono" href="#/snp/${esc(r)}">${esc(r)}</a>`).join(' · ')}</div>
+    </div>`;
+}
+
+// ---- SNP lookup ----------------------------------------------------------------------
+async function viewSnp(rsid) {
+  content().innerHTML = `
+    <div class="pagehead"><div><h1>SNP lookup</h1><div class="muted">Look up any rsID: your genotype plus everything the installed databases say about it.</div></div></div>
+    <form id="snpf" class="filters"><input type="search" id="snpq" placeholder="e.g. rs4988235" value="${esc(rsid || '')}"><button class="btn primary">Look up</button></form>
+    <div id="snpout">${rsid ? '<div class="spinner"></div>' : '<div class="empty">Enter an rsID above, or click any SNP elsewhere in the app.</div>'}</div>`;
+  $('#snpf').onsubmit = (e) => { e.preventDefault(); const q = $('#snpq').value.trim().toLowerCase(); if (q) location.hash = `#/snp/${q}`; };
+  if (!rsid) return;
+  const d = await api(`/api/snp/${encodeURIComponent(rsid)}`);
+  const c = d.call;
+  $('#snpout').innerHTML = `
+    <div class="panel"><div style="display:flex;gap:2rem;flex-wrap:wrap;align-items:baseline">
+      <div><div class="faint">SNP</div><div style="font-size:1.4rem;font-weight:650" class="mono">${esc(d.rsid)}</div></div>
+      <div><div class="faint">Your genotype</div><div style="font-size:1.4rem;font-weight:650" class="mono">${c ? esc(c.genotype) : '<span class="faint" style="font-size:1rem">not on your chip</span>'}</div></div>
+      ${c ? `<div><div class="faint">Location (GRCh37)</div><a href="#/chromosome/${c.chrom}/${Math.max(0, c.pos - 250000)}-${c.pos + 250000}">chr${esc(c.chrom)}:${fmt(c.pos)}</a></div>` : ''}
+      <div style="margin-left:auto;font-size:.88rem"><a href="https://www.ncbi.nlm.nih.gov/snp/${esc(d.rsid)}" target="_blank" rel="noreferrer">dbSNP</a> ·
+        <a href="https://www.ncbi.nlm.nih.gov/clinvar/?term=${esc(d.rsid)}" target="_blank" rel="noreferrer">ClinVar</a> ·
+        <a href="https://www.ebi.ac.uk/gwas/variants/${esc(d.rsid)}" target="_blank" rel="noreferrer">GWAS Catalog</a> ·
+        <a href="https://www.snpedia.com/index.php/${esc(d.rsid.charAt(0).toUpperCase() + d.rsid.slice(1))}" target="_blank" rel="noreferrer">SNPedia</a></div>
+    </div><p class="faint" style="font-size:.8rem;margin:.5rem 0 0">Genotypes are on the forward (+) strand. External links reveal only the rsID you looked up.</p></div>
+    ${d.traits.length ? `<h2 style="margin-top:1.2rem">Curated traits</h2><div class="cards">${d.traits.map((t) => `<div class="card" data-href="#/traits/${t.id}">${tierBadge(t.evidence)}<div class="t">${esc(t.title)}</div><div class="l">${esc(t.label || 'Not determined')}</div></div>`).join('')}</div>` : ''}
+    ${d.clinvar.length ? `<div class="panel" style="margin-top:1rem"><h2>ClinVar records</h2><table class="data"><thead><tr><th>Gene</th><th>Change</th><th>Significance</th><th>Review</th><th>Conditions</th></tr></thead><tbody>
+      ${d.clinvar.map((r) => `<tr><td>${esc(r.gene)}</td><td class="mono">${esc(r.ref)}&gt;${esc(r.alt)}<div class="faint" style="font-size:.8rem">${esc(r.name)}</div></td><td>${esc(r.significance)}</td><td data-tip="${esc(esc(r.review_status))}">${'★'.repeat(r.stars)}${'☆'.repeat(4 - r.stars)}</td><td>${esc((r.phenotypes || '').split('|').slice(0, 3).join('; '))}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    ${d.gwas.length ? `<div class="panel" style="margin-top:1rem"><h2>GWAS associations</h2><table class="data"><thead><tr><th>Trait</th><th>Reported allele</th><th class="n">Effect</th><th class="n">p</th><th>Study</th></tr></thead><tbody>
+      ${d.gwas.map((r) => `<tr><td><a href="#/gwas/${encodeURIComponent(r.mapped_trait || r.trait)}">${esc(r.trait)}</a></td><td class="mono">${esc(r.risk_allele)}${c ? ` <span class="faint">(you: ${esc(c.genotype)})</span>` : ''}</td><td class="n">${r.effect ?? ''} <span class="faint">${esc(r.ci_text || '')}</span></td><td class="n">${sci(r.p_value)}</td><td>${r.pubmed ? `<a href="https://pubmed.ncbi.nlm.nih.gov/${esc(r.pubmed)}/" target="_blank" rel="noreferrer">PubMed</a>` : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    ${d.pgs.length ? `<div class="panel" style="margin-top:1rem"><h2>Polygenic scores using this SNP</h2>${d.pgs.map((p) => `<div><a href="#/pgs">${esc(p.pgs_id)}</a> ${esc(p.trait)} · effect allele <span class="mono">${esc(p.effect_allele)}</span> · weight ${p.weight}</div>`).join('')}</div>` : ''}
+    ${!d.traits.length && !d.clinvar.length && !d.gwas.length ? '<div class="empty" style="margin-top:1rem">No curated or database annotations for this SNP. That is normal for most markers. Install ClinVar and the GWAS Catalog for broader coverage.</div>' : ''}`;
+}
+
+// ---- ClinVar ---------------------------------------------------------------------------
+const installHint = (what, cmd) => `<div class="empty"><p><b>${what} isn't installed yet.</b></p><p>In a terminal, run <code class="cmd">${cmd}</code>, then reload this page.</p></div>`;
+
+async function viewClinvar() {
+  const rows = await api('/api/clinvar');
+  content().innerHTML = `<div class="pagehead"><div><h1>ClinVar matches</h1><div class="muted">Variants in your file that NCBI ClinVar lists as pathogenic, risk factors, protective or drug-response markers.</div></div></div><div id="cv"></div>`;
+  if (rows === null) { $('#cv').innerHTML = installHint('ClinVar', 'genebrowser db fetch clinvar'); return; }
+  const gate = `<div class="notice"><b>Please read before viewing.</b>
+    Rare variants reported by consumer chips are <b>often false positives</b>. Studies that re-tested such calls with clinical sequencing found a large share were not real.
+    Many listed conditions are recessive, so one copy usually just means you're a carrier. Treat every entry as a question to verify with a professional, not an answer.
+    <p style="margin:.7rem 0 0"><button class="btn primary" id="cvok">I understand, show ${rows.length} match${rows.length === 1 ? '' : 'es'}</button></p></div>`;
+  if (!state.clinvarGate) {
+    $('#cv').innerHTML = gate;
+    $('#cvok').onclick = () => { state.clinvarGate = true; sessionStorage.setItem('gb-clinvar', '1'); viewClinvar(); };
+    return;
+  }
+  let sig = 'all', q = '';
+  const groups = { all: 'All', path: 'Pathogenic / likely', risk: 'Risk factor', drug: 'Drug response', prot: 'Protective' };
+  const match = (r) => { const s = r.significance.toLowerCase();
+    return sig === 'all' || (sig === 'path' && s.includes('pathogenic')) || (sig === 'risk' && s.includes('risk')) || (sig === 'drug' && s.includes('drug')) || (sig === 'prot' && s.includes('protective')); };
+  $('#cv').innerHTML = `<div class="filters">${Object.entries(groups).map(([k, n]) => `<span class="chip ${k === sig ? 'on' : ''}" data-s="${k}">${n} <span class="faint">${rows.filter((r) => { const o = sig; sig = k; const m = match(r); sig = o; return m; }).length}</span></span>`).join('')}
+    <input type="search" id="cvq" placeholder="Filter by gene or condition"></div><div class="panel" style="padding:0;overflow:auto"><table class="data" id="cvt"></table></div>`;
+  const draw = () => {
+    const ql = q.toLowerCase();
+    const list = rows.filter((r) => match(r) && (!ql || r.gene.toLowerCase().includes(ql) || r.phenotypes.join(' ').toLowerCase().includes(ql)));
+    $('#cvt').innerHTML = `<thead><tr><th>Gene</th><th>Variant</th><th>Significance</th><th>Review</th><th>Conditions</th><th>You</th></tr></thead><tbody>
+      ${list.map((r) => `<tr class="click" data-href="#/snp/${esc(r.rsid)}"><td><a href="#/gene/${encodeURIComponent(r.gene)}">${esc(r.gene)}</a></td>
+        <td class="mono">${esc(r.rsid)}<div class="faint" style="font-size:.78rem;font-family:inherit">${esc(r.name).slice(0, 70)}</div></td><td>${esc(r.significance)}</td>
+        <td data-tip="${esc(esc(r.review_status))}">${'★'.repeat(r.stars)}${'☆'.repeat(4 - r.stars)}</td><td>${esc(r.phenotypes.slice(0, 3).join('; '))}</td>
+        <td class="mono">${esc(r.genotype)} <span class="faint">×${r.copies}</span></td></tr>`).join('') || '<tr><td colspan="6" class="faint">No matches.</td></tr>'}</tbody>`;
+  };
+  $$('.chip[data-s]').forEach((c) => c.addEventListener('click', () => { sig = c.dataset.s; $$('.chip[data-s]').forEach((x) => x.classList.toggle('on', x === c)); draw(); }));
+  $('#cvq').oninput = (e) => { q = e.target.value; draw(); };
+  draw();
+}
+
+// ---- GWAS --------------------------------------------------------------------------------
+async function viewGwas(trait, params) {
+  if (trait) return viewGwasTrait(trait);
+  const first = await api(`/api/gwas`);
+  content().innerHTML = `<div class="pagehead"><div><h1>GWAS associations</h1><div class="muted">Genome-wide significant trait associations (p &lt; 5×10⁻⁸) from the NHGRI-EBI GWAS Catalog at markers in your file.
+    Each one nudges a trait by a tiny amount. Everyone carries hundreds of “risk” alleles.</div></div></div><div id="gw"></div>`;
+  if (first === null) { $('#gw').innerHTML = installHint('The GWAS Catalog', 'genebrowser db fetch gwas'); return; }
+  const q0 = params.get('q') || '';
+  $('#gw').innerHTML = `<div class="filters"><input type="search" id="gwq" placeholder="Search traits: sleep, tiredness, coffee, height, neuroticism…" value="${esc(q0)}" style="min-width:380px"><span class="faint" id="gwn"></span></div>
+    <div class="panel" style="padding:0;overflow:auto;max-height:calc(100vh - 260px)"><table class="data" id="gwt"></table></div>`;
+  const draw = (rows) => {
+    $('#gwn').textContent = `${fmt(rows.length)} trait${rows.length === 1 ? '' : 's'}${rows.length >= 2000 ? ' (first 2,000)' : ''}`;
+    $('#gwt').innerHTML = `<thead><tr><th>Trait</th><th class="n">Associations tested</th><th>Reported alleles you carry</th><th class="n">Strongest p</th></tr></thead><tbody>
+      ${rows.map((r) => { const share = r.tested ? r.risk_alleles / (2 * r.tested) : 0; return `<tr class="click" data-t="${esc(r.trait)}"><td>${esc(r.trait)}</td><td class="n">${fmt(r.tested)}</td>
+        <td><div style="display:flex;gap:.5rem;align-items:center"><div class="cov" style="width:110px" data-tip="${esc(`${r.risk_alleles} of ${2 * r.tested} reported alleles (${pct(share, 0)})`)}"><i style="width:${share * 100}%"></i></div><span class="faint num">${pct(share, 0)}</span></div></td>
+        <td class="n">${sci(r.best_p)}</td></tr>`; }).join('')}</tbody>`;
+    $$('#gwt tr[data-t]').forEach((tr) => tr.addEventListener('click', () => { location.hash = `#/gwas/${encodeURIComponent(tr.dataset.t)}`; }));
+  };
+  const search = debounce(async (q) => draw(await api(`/api/gwas?q=${encodeURIComponent(q)}`)), 150);
+  $('#gwq').oninput = (e) => search(e.target.value);
+  if (q0) search(q0); else draw(first);
+}
+
+async function viewGwasTrait(name) {
+  let d;
+  try { d = await api(`/api/gwas/trait?name=${encodeURIComponent(name)}`); } catch (e) { content().innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  content().innerHTML = `<div class="pagehead"><div><div class="faint"><a href="#/gwas">GWAS associations</a></div><h1>${esc(d.trait)}</h1>
+    <div class="muted">${fmt(d.tested)} associations at your markers · you carry ${d.risk_alleles} of ${2 * d.tested} reported alleles</div></div></div>
+    <div class="notice" style="margin-bottom:1rem">Individual associations have small effects and were mostly found in specific populations. Counting alleles is not a risk score; see <a href="#/pgs">Polygenic scores</a> for a weighted approach.</div>
+    <div class="panel" style="padding:0;overflow:auto"><table class="data"><thead><tr><th>SNP</th><th>Gene</th><th>Reported allele</th><th>You</th><th class="n">Effect</th><th class="n">p</th><th>Reported as</th><th></th></tr></thead><tbody>
+    ${d.hits.map((h) => `<tr><td><a class="mono" href="#/snp/${esc(h.rsid)}">${esc(h.rsid)}</a></td><td>${esc(h.gene)}</td>
+      <td class="mono">${esc(h.risk_allele)}${h.freq ? ` <span class="faint">${pct(h.freq, 0)}</span>` : ''}</td><td class="mono">${esc(h.genotype)} <span class="faint">×${h.copies}</span></td>
+      <td class="n">${h.effect ?? ''} <span class="faint">${esc(h.ci || '')}</span></td><td class="n">${sci(h.p)}</td><td class="faint">${esc(h.reported_trait)}</td>
+      <td>${h.pubmed ? `<a href="https://pubmed.ncbi.nlm.nih.gov/${esc(h.pubmed)}/" target="_blank" rel="noreferrer">PubMed</a>` : ''}</td></tr>`).join('')}
+    </tbody></table></div>`;
+}
+
+// ---- PGS -----------------------------------------------------------------------------------
+async function viewPgs() {
+  const rows = await api('/api/pgs');
+  content().innerHTML = `<div class="pagehead"><div><h1>Polygenic scores</h1><div class="muted">Weighted sums of many small effects, from the PGS Catalog.</div></div></div><div id="pg"></div>`;
+  if (rows === null) { $('#pg').innerHTML = installHint('No polygenic score', 'genebrowser db pgs PGS000001') + '<p class="faint" style="text-align:center">Browse scores at pgscatalog.org and pass any PGS ID.</p>'; return; }
+  $('#pg').innerHTML = `<div class="notice" style="margin-bottom:1rem">Consumer chips usually contain only part of a score's variants (see coverage). The percentile is a rough estimate
+    from allele frequencies reported by the score's authors, often in a different ancestry from yours. It is hidden when coverage is under 50%.</div>
+    <div class="panel" style="padding:0;overflow:auto"><table class="data"><thead><tr><th>Score</th><th>Trait</th><th>Coverage</th><th class="n">Raw score</th><th>Approximate percentile</th></tr></thead><tbody>
+    ${rows.map((p) => `<tr><td><a href="https://www.pgscatalog.org/score/${esc(p.pgs_id)}/" target="_blank" rel="noreferrer">${esc(p.pgs_id)}</a><div class="faint" style="font-size:.8rem">${esc(p.name)}</div></td>
+      <td>${esc(p.trait)}</td>
+      <td><div class="cov" data-tip="${esc(`${fmt(p.matched)} of ${fmt(p.total_variants)} variants found in your file`)}"><i style="width:${p.coverage * 100}%"></i></div><span class="faint num" style="font-size:.8rem">${fmt(p.matched)} / ${fmt(p.total_variants)} (${pct(p.coverage, 0)})</span></td>
+      <td class="n">${p.raw_score.toFixed(4)}</td>
+      <td>${p.percentile != null && p.coverage >= 0.5 ? `<div style="display:flex;gap:.6rem;align-items:center"><div class="pctl" data-tip="${esc(`About the ${Math.round(p.percentile * 100)}th percentile (z = ${p.z.toFixed(2)})`)}"><i style="left:${p.percentile * 100}%"></i></div><span class="num">~${Math.round(p.percentile * 100)}th</span></div>` : '<span class="faint">not estimated</span>'}</td></tr>`).join('')}
+    </tbody></table></div>`;
+}
+
+// ---- about -------------------------------------------------------------------------------------
+async function viewAbout() {
+  const [s, st] = [await ensure('summary'), await api('/api/status')];
+  content().innerHTML = `<div class="pagehead"><div><h1>About & data</h1></div></div>
+    <div class="grid2">
+      <div class="panel"><h2>Evidence tiers</h2><table class="data"><tbody>${Object.entries(s.tiers).map(([k, t]) => `<tr><td>${tierBadge(k, true)}</td><td>${esc(t.blurb)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="panel"><h2>Installed knowledge</h2>
+        ${st.sources.length ? `<table class="data"><thead><tr><th>Source</th><th class="n">Records</th></tr></thead><tbody>${st.sources.map((x) => `<tr><td>${esc(x.name)}<div class="faint" style="font-size:.78rem">${esc(x.license)}</div></td><td class="n">${fmt(x.records)}</td></tr>`).join('')}</tbody></table>`
+        : '<p class="muted">Only the built-in curated traits. Add more with the commands below.</p>'}
+        <h3 style="margin-top:1rem">Add public databases</h3>
+        <p><code class="cmd">genebrowser db fetch clinvar</code><br><code class="cmd">genebrowser db fetch gwas</code><br><code class="cmd">genebrowser db pgs PGS000001</code></p>
+        <p class="faint" style="font-size:.82rem">Stored in <span class="mono">${esc(st.db_path)}</span>. Restart or reload after installing.</p></div>
+      <div class="panel"><h2>Not medical advice</h2><p>Gene Browser is for curiosity and education. It does not diagnose anything. Consumer chips make errors, particularly for rare variants;
+        most traits depend on many genes, environment and chance; and much research has focused on people of European ancestry.
+        If something concerns you, a doctor or genetic counsellor can arrange a validated clinical test.</p></div>
+      <div class="panel"><h2>Privacy</h2><p>This app runs on <span class="mono">127.0.0.1</span> and refuses requests for any other host. Your file is parsed in memory and forgotten when you close it or stop the program.
+        No analytics, fonts or scripts are loaded from the internet. Links to external sites reveal only the rsID or gene you clicked.</p></div>
+    </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// router
+// ---------------------------------------------------------------------------
+async function route() {
+  if (!state.status || !state.status.loaded) return;
+  const raw = location.hash.replace(/^#\/?/, '');
+  const [pathPart, query = ''] = raw.split('?');
+  const parts = pathPart.split('/').map(decodeURIComponent);
+  const params = new URLSearchParams(query);
+  const page = parts[0] || '';
+  setActiveNav(page === 'chromosome' ? 'genome' : page === 'gene' ? 'genes' : page);
+  closeDrawer();
+  $('#main').scrollTop = 0;
+  content().innerHTML = '<div class="spinner"></div>';
+  try {
+    if (page === '') await viewOverview();
+    else if (page === 'genome') await viewGenome();
+    else if (page === 'chromosome') await viewChromosome((parts[1] || '1').toUpperCase(), parts[2]);
+    else if (page === 'traits') await viewTraits(parts[1], params);
+    else if (page === 'genes') await viewGenes();
+    else if (page === 'gene') await viewGene(parts[1]);
+    else if (page === 'snp') await viewSnp(parts[1]);
+    else if (page === 'clinvar') await viewClinvar();
+    else if (page === 'gwas') await viewGwas(parts[1], params);
+    else if (page === 'pgs') await viewPgs();
+    else if (page === 'about') await viewAbout();
+    else content().innerHTML = '<div class="empty">Page not found.</div>';
+  } catch (e) {
+    if (/No genome loaded/.test(e.message)) { boot(); return; }
+    content().innerHTML = `<div class="empty">Something went wrong: ${esc(e.message)}</div>`;
+  }
+}
+window.addEventListener('hashchange', route);
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-action]');
+  if (a) {
+    const act = a.dataset.action;
+    if (act === 'close-drawer') closeDrawer();
+    else if (act === 'theme') cycleTheme();
+    else if (act === 'close-file') closeFile();
+    return;
+  }
+  if (e.target.closest('a[href]')) return; // real links inside clickable rows win
+  const h = e.target.closest('[data-href]');
+  if (h && !e.target.closest('svg')) location.hash = h.dataset.href;
+  else if (h && h.matches('.bar')) location.hash = h.dataset.href;
+});
+let resizeT;
+window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (!/chromosome/.test(location.hash)) route(); }, 250); });
+
+async function boot() {
+  state.status = await api('/api/status');
+  if (!state.status.loaded) { renderWelcome(); return; }
+  await ensure('summary');
+  renderShell();
+  route();
+}
+boot().catch((e) => { $('#app').innerHTML = `<div class="welcome"><div class="empty">Could not reach the Gene Browser server: ${esc(e.message)}</div></div>`; });

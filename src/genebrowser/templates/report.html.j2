@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Gene Browser report: {{ source_name }}</title>
+<style>
+:root {
+  --bg: #f7f6f2; --panel: #ffffff; --ink: #1d1f23; --muted: #646a73; --line: #e2e0d8;
+  --accent: #2f6f5e; --warn-bg: #fff6e0; --warn-line: #e8c46a; --danger: #a8402b;
+  --tA: #2f6f5e; --tB: #3f6fa8; --tC: #9a7a2a; --tD: #8a5a8a;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #15171a; --panel: #1d2024; --ink: #e8e6e1; --muted: #9aa0a8; --line: #2e3238;
+          --accent: #6fbfa6; --warn-bg: #2b2516; --warn-line: #7a6227; --danger: #e0806b;
+          --tA: #6fbfa6; --tB: #7fa8de; --tC: #d6b45e; --tD: #c49ac4; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+       font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { padding: 2.2rem 1.5rem 1rem; max-width: 1100px; margin: 0 auto; }
+header h1 { margin: 0 0 .2rem; font-size: 1.8rem; letter-spacing: -.01em; }
+header p { margin: 0; color: var(--muted); }
+main { max-width: 1100px; margin: 0 auto; padding: 0 1.5rem 4rem; }
+nav { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line);
+      padding: .6rem 1.5rem; display: flex; gap: 1.1rem; flex-wrap: wrap; justify-content: center; font-size: .92rem; }
+nav a { color: var(--muted); text-decoration: none; } nav a:hover { color: var(--accent); }
+section { margin-top: 2.4rem; }
+h2 { font-size: 1.3rem; margin: 0 0 .8rem; padding-bottom: .3rem; border-bottom: 1px solid var(--line); }
+h3 { font-size: 1.05rem; margin: 1.6rem 0 .6rem; color: var(--muted); font-weight: 600; }
+a { color: var(--accent); }
+.notice { background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 10px; padding: .9rem 1.1rem; margin: 1rem 0; }
+.notice strong { display: block; margin-bottom: .2rem; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: .7rem; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: .7rem .9rem; }
+.stat b { display: block; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.stat span { color: var(--muted); font-size: .85rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: .8rem; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: .9rem 1rem; }
+.card.notable { border-left: 4px solid var(--danger); }
+.card .top { display: flex; justify-content: space-between; gap: .6rem; align-items: baseline; }
+.card h4 { margin: 0; font-size: 1rem; }
+.card .label { font-weight: 600; margin: .45rem 0 .2rem; }
+.card .summary { margin: 0; color: var(--muted); font-size: .92rem; }
+.card .geno { font-family: ui-monospace, Consolas, monospace; font-size: .82rem; color: var(--muted); margin-top: .5rem; }
+.card.nodata .label { color: var(--muted); font-weight: 400; font-style: italic; }
+.tier { flex: none; font-size: .72rem; font-weight: 700; padding: .1rem .45rem; border-radius: 99px;
+        border: 1px solid currentColor; white-space: nowrap; }
+.tA { color: var(--tA); } .tB { color: var(--tB); } .tC { color: var(--tC); } .tD { color: var(--tD); }
+details { margin-top: .5rem; } summary { cursor: pointer; color: var(--accent); font-size: .88rem; }
+details .more { font-size: .9rem; } details .more p { margin: .4rem 0; }
+.filters { display: flex; gap: .9rem; flex-wrap: wrap; align-items: center; margin: .2rem 0 .6rem; font-size: .9rem; color: var(--muted); }
+table { width: 100%; border-collapse: collapse; font-size: .88rem; background: var(--panel); }
+th, td { text-align: left; padding: .4rem .55rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mono { font-family: ui-monospace, Consolas, monospace; }
+input[type=search] { width: 100%; max-width: 420px; padding: .5rem .7rem; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: inherit; }
+.gw { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: .5rem .8rem; margin: .4rem 0; }
+.gw > summary { color: var(--ink); } .gw > summary .muted { color: var(--muted); font-size: .85rem; }
+.muted { color: var(--muted); } .empty { color: var(--muted); font-style: italic; }
+.gate > summary { font-weight: 600; font-size: .95rem; }
+footer { color: var(--muted); font-size: .85rem; margin-top: 3rem; border-top: 1px solid var(--line); padding-top: 1rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Gene Browser report</h1>
+  <p>{{ source_name }} · generated {{ generated }} · Gene Browser v{{ a.version }}</p>
+</header>
+<nav>
+  <a href="#overview">Overview</a>
+  <a href="#traits">Curated traits</a>
+  <a href="#clinvar">ClinVar</a>
+  <a href="#gwas">GWAS associations</a>
+  <a href="#pgs">Polygenic scores</a>
+  <a href="#method">How to read this</a>
+</nav>
+<main>
+
+<div class="notice">
+  <strong>For curiosity and education. Not medical advice.</strong>
+  Consumer genotyping chips measure a small fraction of your genome and make errors, especially for rare
+  variants. Most traits depend on many genes plus environment. Nothing here is a diagnosis. If something
+  concerns you, talk to a doctor or genetic counsellor and ask about clinical-grade confirmation testing.
+  This report was produced entirely on your computer; keep it as private as your raw data.
+</div>
+
+<section id="overview">
+  <h2>Your file</h2>
+  <div class="stats">
+    <div class="stat"><b>{{ a.stats.format }}</b><span>detected format</span></div>
+    <div class="stat"><b>{{ a.stats.build }}</b><span>genome build</span></div>
+    <div class="stat"><b>{{ a.stats.markers | num }}</b><span>markers in file</span></div>
+    <div class="stat"><b>{{ a.stats.call_rate | pct }}</b><span>call rate</span></div>
+    <div class="stat"><b>{{ a.stats.autosomal_heterozygosity | pct }}</b><span>autosomal heterozygosity</span></div>
+    <div class="stat"><b>{{ a.stats.inferred_chromosomal_sex }}</b><span>chromosomal sex (from X/Y calls)</span></div>
+  </div>
+</section>
+
+<section id="traits">
+  <h2>Curated traits</h2>
+  <p class="muted">Hand-picked, single-marker findings with an evidence grade.
+    Cards with a red edge are worth reading more closely; that does not mean something is wrong.</p>
+  <div class="filters">
+    Show evidence:
+    {% for k, t in tiers.items() %}
+    <label><input type="checkbox" class="tierf" value="{{ k }}" checked> <span class="t{{ k }}">{{ k }}</span> {{ t.name }}</label>
+    {% endfor %}
+  </div>
+  {% if a.hidden_sensitive %}
+  <div class="notice"><strong>{{ a.hidden_sensitive }} sensitive result{{ 's' if a.hidden_sensitive != 1 }} not included.</strong>
+    Some results (for example APOE and Alzheimer's risk) can be upsetting and aren't actionable. They were left out of
+    this file on purpose. If you decide you want them, rerun with <span class="mono">--include-sensitive</span>.</div>
+  {% endif %}
+  {% for cat, results in a.traits_by_category() %}
+  <h3>{{ categories[cat] }}</h3>
+  {% if cat == 'drug_response' %}<p class="muted">Never change a medication based on this. Bring a clinical pharmacogenomic test to your prescriber instead.</p>{% endif %}
+  <div class="grid">
+    {% for r in results %}
+    <div class="card {{ r.flag if r.status == 'called' else 'nodata' }}" data-tier="{{ r.trait.evidence }}">
+      <div class="top"><h4>{{ r.trait.title }}</h4>
+        <span class="tier t{{ r.trait.evidence }}" title="{{ tiers[r.trait.evidence].blurb }}">{{ r.trait.evidence }} · {{ tiers[r.trait.evidence].name }}</span></div>
+      {% if r.status == 'called' %}
+      <div class="label">{{ r.label }}</div>
+      {% if r.summary %}<p class="summary">{{ r.summary }}</p>{% endif %}
+      {% else %}
+      <div class="label">Not determined</div><p class="summary">{{ r.summary }}</p>
+      {% endif %}
+      <div class="geno">{% for k, v in r.genotypes.items() %}{{ k }}: {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}
+        {% if r.trait.genes %} · {{ r.trait.genes | join(', ') }}{% endif %}</div>
+      <details><summary>About this trait</summary><div class="more">
+        <p>{{ r.trait.description }}</p>
+        {% if r.trait.caveats %}<p><b>Caveats:</b> {{ r.trait.caveats }}</p>{% endif %}
+        <p>{% for rs in r.trait.rsids %}<a href="https://www.ncbi.nlm.nih.gov/snp/{{ rs }}" rel="noreferrer" target="_blank">dbSNP {{ rs }}</a>{% if not loop.last %} · {% endif %}{% endfor %}
+        {% for ref in r.trait.references %} · <a href="{{ ref.url }}" rel="noreferrer" target="_blank">{{ ref.title }}</a>{% endfor %}</p>
+      </div></details>
+    </div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+</section>
+
+<section id="clinvar">
+  <h2>ClinVar matches</h2>
+  {% if a.clinvar is none %}
+  <p class="empty">ClinVar isn't installed. Run <span class="mono">genebrowser db fetch clinvar</span> to download it (~400 MB, public domain), then regenerate this report.</p>
+  {% else %}
+  <div class="notice"><strong>Read this before opening.</strong>
+    These are variants in your file that ClinVar lists as pathogenic, likely pathogenic, risk factors or drug-response
+    markers. <b>Rare variants on consumer chips are frequently false positives</b>: studies that re-tested such calls with
+    clinical sequencing found that a large share were not real. Many listed conditions are recessive, so one copy usually
+    just means you are a carrier. Treat every entry here as a question to verify, not an answer.</div>
+  <details class="gate"><summary>I understand: show {{ a.clinvar | length }} ClinVar match{{ 'es' if a.clinvar|length != 1 }}</summary>
+  {% if a.clinvar %}
+  <table>
+    <thead><tr><th>Gene</th><th>Variant</th><th>Significance</th><th>Review</th><th>Conditions</th><th>Your genotype</th></tr></thead>
+    <tbody>
+    {% for h in a.clinvar %}
+    <tr><td>{{ h.gene }}</td>
+      <td><a href="https://www.ncbi.nlm.nih.gov/clinvar/variation/{{ h.variation_id }}/" rel="noreferrer" target="_blank" class="mono">{{ h.rsid }}</a><br><span class="muted">{{ h.name | truncate(60) }}</span></td>
+      <td>{{ h.significance }}</td>
+      <td title="{{ h.review_status }}">{{ '★' * h.stars }}{{ '☆' * (4 - h.stars) }}</td>
+      <td>{{ h.phenotypes[:3] | join('; ') }}{% if h.phenotypes|length > 3 %} …{% endif %}</td>
+      <td class="mono">{{ h.genotype }} ({{ h.copies }} cop{{ 'y' if h.copies == 1 else 'ies' }})</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="empty">No matches at the current review threshold. That is the usual result.</p>{% endif %}
+  </details>
+  {% endif %}
+</section>
+
+<section id="gwas">
+  <h2>GWAS associations</h2>
+  {% if a.gwas is none %}
+  <p class="empty">The GWAS Catalog isn't installed. Run <span class="mono">genebrowser db fetch gwas</span>, then regenerate this report.</p>
+  {% else %}
+  <p class="muted">Genome-wide significant associations (p &lt; 5×10⁻⁸) from the NHGRI-EBI GWAS Catalog at markers in your file,
+    grouped by trait. This is where the long tail lives: chronotype, neuroticism, self-reported tiredness, hair colour,
+    caffeine intake and thousands more. Each association typically shifts a trait by a tiny amount; carrying
+    "risk" alleles is normal, and everyone carries hundreds. Strand-ambiguous markers are skipped.</p>
+  <input type="search" id="gwasq" placeholder="Filter traits, e.g. sleep, coffee, height …">
+  <p class="muted" id="gwascount">{{ a.gwas | length | num }} traits</p>
+  <div id="gwaslist">
+  {% for g in a.gwas %}
+  <details class="gw" data-name="{{ g.trait | lower }}"><summary>{{ g.trait }}
+      <span class="muted">· {{ g.tested }} association{{ 's' if g.tested != 1 }} · you carry {{ g.risk_alleles }} of {{ g.tested * 2 }} reported alleles</span></summary>
+    <table><thead><tr><th>SNP</th><th>Gene</th><th>Reported allele</th><th>You</th><th>Effect</th><th>p</th><th>Study</th></tr></thead><tbody>
+    {% for h in g.hits[:40] %}
+      <tr><td class="mono">{{ h.rsid }}</td><td>{{ h.gene }}</td><td class="mono">{{ h.risk_allele }}{% if h.freq %} <span class="muted">({{ h.freq | pct(0) }})</span>{% endif %}</td>
+        <td class="mono">{{ h.genotype }} ×{{ h.copies }}</td>
+        <td class="num">{{ h.effect if h.effect is not none else '' }} <span class="muted">{{ h.ci }}</span></td>
+        <td class="num">{{ h.p | sci }}</td>
+        <td>{% if h.pubmed %}<a href="https://pubmed.ncbi.nlm.nih.gov/{{ h.pubmed }}/" rel="noreferrer" target="_blank">PubMed</a>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody></table>
+    {% if g.hits|length > 40 %}<p class="muted">… {{ g.hits|length - 40 }} more not shown (see the JSON export).</p>{% endif %}
+  </details>
+  {% endfor %}
+  </div>
+  {% endif %}
+</section>
+
+<section id="pgs">
+  <h2>Polygenic scores</h2>
+  {% if a.pgs is none %}
+  <p class="empty">No polygenic scores installed. Find a score at pgscatalog.org and run e.g. <span class="mono">genebrowser db pgs PGS000001</span>.</p>
+  {% else %}
+  <p class="muted">A polygenic score adds up many small effects. Without imputation, consumer chips usually contain only part of
+    a score's variants (see coverage). The percentile is a rough estimate from allele frequencies reported by the
+    score's authors, often from a different ancestry than yours; treat it as very approximate.</p>
+  <table><thead><tr><th>Score</th><th>Trait</th><th>Coverage</th><th>Raw score</th><th>Approx. percentile</th></tr></thead><tbody>
+  {% for p in a.pgs %}
+    <tr><td><a href="https://www.pgscatalog.org/score/{{ p.pgs_id }}/" rel="noreferrer" target="_blank">{{ p.pgs_id }}</a> <span class="muted">{{ p.name }}</span></td>
+      <td>{{ p.trait }}</td>
+      <td class="num">{{ p.matched | num }} / {{ p.total_variants | num }} ({{ p.coverage | pct(0) }})</td>
+      <td class="num">{{ '%.4f' | format(p.raw_score) }}</td>
+      <td class="num">{% if p.percentile is not none and p.coverage >= 0.5 %}~{{ (p.percentile * 100) | round | int }}th{% else %}<span class="muted">not estimated</span>{% endif %}</td></tr>
+  {% endfor %}
+  </tbody></table>
+  {% endif %}
+</section>
+
+<section id="method">
+  <h2>How to read this report</h2>
+  <h3>Evidence tiers</h3>
+  <table><tbody>
+  {% for k, t in tiers.items() %}<tr><td><span class="tier t{{ k }}">{{ k }}</span></td><td><b>{{ t.name }}</b></td><td>{{ t.blurb }}</td></tr>{% endfor %}
+  </tbody></table>
+  <h3>Limitations</h3>
+  <ul>
+    <li>Genotyping chips test roughly 0.02% of the genome's positions. Absence of a finding means little.</li>
+    <li>Calls for rare variants have high error rates on chips; confirm anything important clinically.</li>
+    <li>Most research has been done in people of European ancestry; results transfer less well to other ancestries.</li>
+    <li>Genetics sets tendencies, not destinies. Environment, lifestyle and chance usually matter as much or more.</li>
+  </ul>
+  <h3>Knowledge sources in this report</h3>
+  {% if a.sources %}
+  <table><thead><tr><th>Source</th><th>Records</th><th>Licence / terms</th></tr></thead><tbody>
+  {% for s in a.sources %}<tr><td>{{ s.name }}</td><td class="num">{{ s.records | num }}</td><td class="muted">{{ s.license }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% else %}<p class="muted">Curated traits only (no public databases installed).</p>{% endif %}
+</section>
+
+<footer>
+  Gene Browser is free, open-source software (MIT). It is not a medical device and provides no medical advice.
+  Your data never left this computer.
+</footer>
+</main>
+<script>
+(function () {
+  var boxes = document.querySelectorAll('.tierf');
+  function applyTiers() {
+    var on = {}; boxes.forEach(function (b) { on[b.value] = b.checked; });
+    document.querySelectorAll('.card[data-tier]').forEach(function (c) {
+      c.style.display = on[c.dataset.tier] ? '' : 'none';
+    });
+  }
+  boxes.forEach(function (b) { b.addEventListener('change', applyTiers); });
+  var q = document.getElementById('gwasq');
+  if (q) q.addEventListener('input', function () {
+    var term = q.value.trim().toLowerCase(), n = 0;
+    document.querySelectorAll('#gwaslist .gw').forEach(function (d) {
+      var show = !term || d.dataset.name.indexOf(term) !== -1;
+      d.style.display = show ? '' : 'none'; if (show) n++;
+    });
+    document.getElementById('gwascount').textContent = n.toLocaleString() + ' traits';
+  });
+})();
+</script>
+</body>
+</html>
