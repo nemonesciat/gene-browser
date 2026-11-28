@@ -1501,6 +1501,9 @@ const strip = (z, wide = false) => {
   return `<span class="zstrip${wide ? ' wide' : ''}" data-tip="${esc(`${z >= 0 ? '+' : ''}${z.toFixed(2)} SD from the average person (calibrated)`)}">
     <i class="mid"></i><i class="q" style="left:16.7%"></i><i class="q" style="left:83.3%"></i><b style="left:${x}%"></b></span>`;
 };
+const defBlock = (d) => (d.definition ? `<div class="panel defpanel"><b>What this trait is.</b> ${esc(d.definition)}
+  ${d.synonyms ? `<div class="faint" style="font-size:.82rem">Also called: ${esc(d.synonyms)}</div>` : ''}
+  ${d.efo_id ? `<div class="faint" style="font-size:.8rem">Definition from the Experimental Factor Ontology (<a href="https://www.ebi.ac.uk/ols4/search?q=${encodeURIComponent(d.efo_id)}" target="_blank" rel="noreferrer">${esc(d.efo_id)}</a>).</div>` : ''}</div>` : '');
 const exploreState = { cat: 'all', q: '', sort: 'evidence', band: 'all' };
 
 async function viewExplore(params) {
@@ -1538,7 +1541,7 @@ async function viewExplore(params) {
   const per = 100;
   const draw = () => {
     const q = f.q.toLowerCase();
-    let list = d.items.filter((it) => (f.cat === 'all' || it.category === f.cat) && (!q || it.trait.toLowerCase().includes(q))
+    let list = d.items.filter((it) => (f.cat === 'all' || it.category === f.cat) && (!q || it.trait.toLowerCase().includes(q) || (it.definition || '').toLowerCase().includes(q))
       && (f.band === 'all' || it.band === 'higher' || it.band === 'lower'));
     const sorters = { evidence: (a, b) => b.loci - a.loci, high: (a, b) => b.z - a.z, low: (a, b) => a.z - b.z, az: (a, b) => a.trait.localeCompare(b.trait) };
     list.sort(sorters[f.sort]);
@@ -1548,7 +1551,7 @@ async function viewExplore(params) {
     const shown = list.slice(page * per, page * per + per);
     $('#xt').innerHTML = `<thead><tr><th>Trait</th><th class="n">Signals</th><th>Where you sit <span class="faint">(lower ← average → higher)</span></th><th>Reading</th></tr></thead><tbody>
       ${shown.map((it) => `<tr class="click" data-href="#/explore/${encodeURIComponent(it.trait)}">
-        <td><div>${esc(it.trait)}</div><div class="faint" style="font-size:.78rem">${esc(it.category)}</div></td>
+        <td><div>${esc(it.trait)}</div>${it.definition ? `<div class="def">${esc(it.definition.length > 150 ? it.definition.slice(0, 147) + '…' : it.definition)}</div>` : ''}<div class="faint" style="font-size:.76rem">${esc(it.category)}</div></td>
         <td class="n">${fmt(it.loci)}</td><td>${strip(it.z)}</td><td class="band band-${it.band.replace(' ', '-')}">${BAND_TEXT[it.band]}</td></tr>`).join('')
         || '<tr><td colspan="4" class="faint">No traits match.</td></tr>'}</tbody>`;
     $('#xpager').innerHTML = pages > 1 ? `<span class="faint">Page ${page + 1} of ${pages}</span>
@@ -1569,6 +1572,7 @@ async function viewExploreTrait(name) {
   try { d = await api(`/api/explore/trait?name=${encodeURIComponent(name)}`); } catch (e) { content().innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
   content().innerHTML = `
     <div class="pagehead"><div><div class="faint"><a href="#/explore">Trait explorer</a> · ${esc(d.category)}</div><h1>${esc(d.trait)}</h1></div></div>
+    ${defBlock(d)}
     <div class="panel">
       <div style="display:flex;flex-wrap:wrap;gap:1.5rem;align-items:center">
         <div><div class="faint">Reading</div><div style="font-size:1.4rem;font-weight:650">${BAND_TEXT[d.band]}</div></div>
@@ -1781,8 +1785,9 @@ async function viewGwas(trait, params) {
 async function viewGwasTrait(name) {
   let d;
   try { d = await api(`/api/gwas/trait?name=${encodeURIComponent(name)}`); } catch (e) { content().innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
-  content().innerHTML = `<div class="pagehead"><div><div class="faint"><a href="#/gwas">GWAS associations</a></div><h1>${esc(d.trait)}</h1>
+  content().innerHTML = `${''}<div class="pagehead"><div><div class="faint"><a href="#/gwas">GWAS associations</a></div><h1>${esc(d.trait)}</h1>
     <div class="muted">${fmt(d.tested)} associations at your markers · you carry ${d.risk_alleles} of ${2 * d.tested} reported alleles</div></div></div>
+    ${defBlock(d)}
     <div class="notice" style="margin-bottom:1rem">Individual associations have small effects and were mostly found in specific populations. Counting alleles is not a risk score; see <a href="#/pgs">Polygenic scores</a> for a weighted approach.</div>
     <div class="panel" style="padding:0;overflow:auto"><table class="data"><thead><tr><th>SNP</th><th>Gene</th><th>Reported allele</th><th>You</th><th class="n">Effect</th><th class="n">p</th><th>Reported as</th><th></th></tr></thead><tbody>
     ${d.hits.map((h) => `<tr><td><a class="mono" href="#/snp/${esc(h.rsid)}">${esc(h.rsid)}</a></td><td>${esc(h.gene)}</td>

@@ -295,6 +295,25 @@ class Session:
                 con.close()
         return self._cats
 
+    def _descriptions(self) -> dict[str, dict]:
+        if getattr(self, "_desc", None) is None:
+            self._desc = {}
+            if store.db_path().exists():
+                con = store.connect()
+                self._desc = {r["term"]: dict(r) for r in con.execute("SELECT * FROM trait_info")}
+                con.close()
+        return self._desc
+
+    def describe(self, trait: str) -> dict | None:
+        d = self._descriptions()
+        t = trait.lower()
+        if t in d:
+            return d[t]
+        for part in t.split(", "):
+            if part in d:
+                return d[part]
+        return _generated_description(t)
+
     def _category(self, trait: str) -> str:
         cats = self._category_map()
         t = trait.lower()
@@ -309,9 +328,13 @@ class Session:
         scores = self.analysis.trait_scores
         if scores is None:
             return None
-        items = [{"trait": sc.trait, "category": self._category(sc.trait), "loci": sc.loci,
-                  "z": sc.z, "percentile": sc.percentile, "band": sc.band,
-                  "raising": sc.raising_alleles, "expected": sc.expected} for sc in scores]
+        items = []
+        for sc in scores:
+            info = self.describe(sc.trait)
+            items.append({"trait": sc.trait, "category": self._category(sc.trait), "loci": sc.loci,
+                          "z": sc.z, "percentile": sc.percentile, "band": sc.band,
+                          "raising": sc.raising_alleles, "expected": sc.expected,
+                          "definition": info["definition"] if info else None})
         counts: dict[str, int] = defaultdict(int)
         for it in items:
             counts[it["category"]] += 1
@@ -321,7 +344,11 @@ class Session:
     def explore_trait(self, name: str) -> dict | None:
         for sc in self.analysis.trait_scores or []:
             if sc.trait == name:
+                info = self.describe(sc.trait)
                 return {"trait": sc.trait, "category": self._category(sc.trait), "loci": sc.loci,
+                        "definition": info["definition"] if info else None,
+                        "efo_id": info["efo_id"] if info else None,
+                        "synonyms": info["synonyms"] if info else None,
                         "z": sc.z, "percentile": sc.percentile, "band": sc.band,
                         "raising": sc.raising_alleles, "expected": sc.expected, "snps": sc.snps,
                         "inflation": self.analysis.score_inflation}
@@ -512,8 +539,11 @@ class Session:
     def gwas_trait(self, name: str) -> dict | None:
         for grp in self.analysis.gwas or []:
             if grp.trait == name:
+                info = self.describe(grp.trait)
                 return {"trait": grp.trait, "tested": grp.tested,
-                        "risk_alleles": grp.risk_alleles, "hits": grp.hits}
+                        "risk_alleles": grp.risk_alleles, "hits": grp.hits,
+                        "definition": info["definition"] if info else None,
+                        "efo_id": info["efo_id"] if info else None}
         return None
 
 
@@ -767,6 +797,18 @@ def make_handler(app: App, port_ref: list[int]):
             return self._error(404, "Unknown endpoint")
 
     return Handler
+
+
+def _generated_description(trait: str) -> dict | None:
+    """Fallback for undefined '... measurement' / '... amount' terms (mostly blood levels)."""
+    for suffix, tmpl in ((" measurement", "A measurement of {x}. In GWAS this usually means its level in blood or another body fluid."),
+                         (" amount", "The amount of {x}, usually measured in blood."),
+                         (" level", "The level of {x}, usually measured in blood.")):
+        if trait.endswith(suffix) and len(trait) > len(suffix) + 2:
+            x = trait[: -len(suffix)].removeprefix("amount of ").removeprefix("level of ")
+            return {"definition": tmpl.format(x=x) + " (Generated from the trait name; no curated definition.)",
+                    "efo_id": None, "synonyms": None, "generated": True}
+    return None
 
 
 PGS_API = "https://www.pgscatalog.org/rest/"

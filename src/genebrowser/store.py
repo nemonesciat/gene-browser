@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS gwas (
 );
 CREATE INDEX IF NOT EXISTS gwas_rsid ON gwas(rsid);
 CREATE TABLE IF NOT EXISTS efo_map (term TEXT PRIMARY KEY, parent TEXT);
+CREATE TABLE IF NOT EXISTS trait_info (term TEXT PRIMARY KEY, efo_id TEXT, name TEXT, definition TEXT, synonyms TEXT);
 CREATE TABLE IF NOT EXISTS study_ancestry (pubmed TEXT, ancestry TEXT, country TEXT, n REAL);
 CREATE TABLE IF NOT EXISTS disease_inheritance (disease_id TEXT PRIMARY KEY, modes TEXT, incomplete_penetrance INTEGER);
 CREATE TABLE IF NOT EXISTS gene_disease (gene TEXT, disease_id TEXT);

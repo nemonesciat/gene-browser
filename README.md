@@ -101,6 +101,7 @@ genebrowser db fetch clinvar          # NCBI ClinVar (public domain)
 genebrowser db fetch gwas             # NHGRI-EBI GWAS Catalog (+ trait categories)
 genebrowser db fetch lineage          # mtDNA + Y haplogroup trees (~3 MB)
 genebrowser db fetch inheritance      # disease inheritance modes (HPO, ~40 MB)
+genebrowser db fetch descriptions     # plain-language trait definitions (EFO, ~90 MB download)
 genebrowser db pgs PGS000001          # any polygenic score by PGS Catalog ID
 genebrowser db status
 ```
@@ -146,6 +147,7 @@ Gene Browser's code is MIT licensed. Downloaded databases keep their own terms:
 | [PGS Catalog](https://www.pgscatalog.org/) | Cite the score's publication and the catalog |
 | [PhyloTree 17](https://www.phylotree.org/) via [genepi/phylotree-rcrs-17](https://github.com/genepi/phylotree-rcrs-17) | MIT; cite van Oven & Kayser 2009 |
 | [Natural Earth](https://www.naturalearthdata.com/) country outlines (map) | Public domain |
+| [Experimental Factor Ontology](https://www.ebi.ac.uk/efo/) trait definitions | Apache 2.0 |
 | [Human Phenotype Ontology](https://hpo.jax.org/) annotations (inheritance) | Free with attribution |
 | [YFull](https://www.yfull.com/) YTree / MTree branch ages | CC BY 4.0 |
 | ISOGG 2016 Y tree via [23andMe/yhaplo](https://github.com/23andMe/yhaplo) | Yhaplo software developed by 23andMe, Inc.; see its licence |

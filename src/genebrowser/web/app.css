@@ -347,3 +347,6 @@ svg .tl { font-size: 10px; fill: var(--text-secondary); }
 .maptools .lyr select { margin-left: .35rem; font-weight: 600; }
 .maptools.overlays { font-size: .85rem; margin-top: -.1rem; }
 .maplabel.lang { font-size: 10.5px; font-style: italic; fill: var(--text-secondary); pointer-events: all; paint-order: stroke; stroke: var(--surface-0); stroke-width: 3px; cursor: help; }
+
+.def { font-size: .8rem; color: var(--text-secondary); max-width: 70ch; margin: .1rem 0; }
+.defpanel { margin-bottom: 1rem; }
