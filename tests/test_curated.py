@@ -53,3 +53,28 @@ def test_synthetic_genome_mostly_called(synthetic_file):
     results, _ = evaluate_all(load_traits(), g, include_sensitive=True)
     called = [r for r in results if r.status == "called"]
     assert len(called) == len(results) - 1  # rs6265 is deliberately missing
+
+
+def _trait(tid):
+    return next(t for t in load_traits() if t.id == tid)
+
+
+def test_x_linked_single_x_one_copy_means_affected():
+    # Ancestry prints a single-X call as "TT"; with one X that's one copy.
+    r = evaluate(_trait("g6pd_a_minus"), genome_with(rs1050828="TT"), male=True)
+    assert r.label.startswith("G6PD A− on your X")
+
+
+def test_x_linked_two_x_one_copy_means_carrier():
+    r = evaluate(_trait("g6pd_a_minus"), genome_with(rs1050828="CT"), male=False)
+    assert "carrier" in r.label
+
+
+def test_single_copy_het_call_is_flagged_as_error():
+    r = evaluate(_trait("g6pd_a_minus"), genome_with(rs1050828="CT"), male=True)
+    assert r.status == "no_data" and "genotyping error" in r.summary
+
+
+def test_mitochondrial_present_absent():
+    assert evaluate(_trait("mtrnr1_m1555"), genome_with(rs267606617="GG")).label == "m.1555A>G detected"
+    assert evaluate(_trait("mtrnr1_m1555"), genome_with(rs267606617="A")).label == "m.1555A>G not detected"

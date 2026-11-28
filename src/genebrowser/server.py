@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import __version__, analyze, report, store
+from . import __version__, analyze, lineage, lineage_info, report, store
 from .curated import TraitResult, load_traits
 from .evidence import CATEGORIES, TIERS
 from .genome import Genome
@@ -48,6 +48,7 @@ def trait_to_dict(r: TraitResult, genome: Genome) -> dict:
             positions.append({"rsid": rs, "chrom": table[rs]["chrom"], "pos": table[rs]["pos"]})
     return {
         "proxies": r.proxies, "qc": r.qc,
+        "rule_inheritance": t.rule.get("inheritance", "autosomal"),
         "id": t.id, "title": t.title, "category": t.category,
         "category_name": CATEGORIES[t.category], "evidence": t.evidence,
         "evidence_name": TIERS[t.evidence]["name"], "genes": t.genes,
@@ -262,6 +263,38 @@ class Session:
                 con.close()
         return out
 
+    def lineage(self) -> dict:
+        """Sex chromosomes, haplogroups and X / mitochondrial findings (cached)."""
+        if getattr(self, "_lineage", None) is not None:
+            return self._lineage
+        g, st = self.genome, self.genome.stats()
+        male = st["inferred_chromosomal_sex"].startswith("XY")
+        counts = {}
+        for ch in ("X", "XY", "Y", "MT"):
+            calls = [c for c in g.calls.values() if c.chrom == ch]
+            counts[ch] = {"markers": len(calls), "called": sum(c.is_called for c in calls),
+                          "two_alleles": sum(len(set(c.alleles)) > 1 for c in calls if c.is_snv)}
+        installed = lineage.available()
+        mt = lineage.call_mt(g) if installed else None
+        y = (lineage.call_y(g) if male else {"status": "no_y"}) if installed else None
+        for kind, res in (("mt", mt), ("y", y)):
+            if res and res.get("status") == "ok":
+                key, text = lineage_info.describe(kind, res["lineage"])
+                res["about_branch"], res["about"] = key, text
+        by_inh = lambda inh: [t for t in self.traits
+                              if t["rule_inheritance"] == inh]
+        hits = [asdict(h) for h in (self.analysis.clinvar or [])]
+        self._lineage = {
+            "sex": st["inferred_chromosomal_sex"], "x_heterozygosity": st["x_heterozygosity"],
+            "y_calls": st["y_calls"], "male": male, "counts": counts, "installed": installed,
+            "mt": mt, "y": y,
+            "x_traits": by_inh("x_linked"), "mt_traits": by_inh("mitochondrial"),
+            "clinvar_x": [h for h in hits if g.get(h["rsid"]) and g.get(h["rsid"]).chrom in ("X", "XY")],
+            "clinvar_mt": [h for h in hits if g.get(h["rsid"]) and g.get(h["rsid"]).chrom == "MT"],
+            "clinvar_installed": self.analysis.clinvar is not None,
+        }
+        return self._lineage
+
     def gwas_list(self, q: str) -> list[dict]:
         """Traits are grouped by ontology term (e.g. 'chronotype'), but people search with
         the studies' own wording (e.g. 'morning person'), so match both."""
@@ -406,6 +439,8 @@ def make_handler(app: App, port_ref: list[int]):
             if path == "/api/gwas/trait":
                 r = s.gwas_trait(q.get("name", ""))
                 return self._json(r) if r else self._error(404, "Trait not found")
+            if path == "/api/lineage":
+                return self._json(s.lineage())
             if path == "/api/pgs":
                 return self._json(None if s.analysis.pgs is None else
                                   [{**asdict(p), "coverage": p.coverage} for p in s.analysis.pgs])

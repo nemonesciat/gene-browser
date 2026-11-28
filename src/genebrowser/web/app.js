@@ -79,8 +79,9 @@ const qcBadge = (q, showOk = false) => {
   const extra = q.af != null ? `<br><span class="faint">Population frequency ${(q.af * 100).toPrecision(2)}% (${esc(q.af_source || '')})${q.expected_carriers ? ` · carriers: ${esc(q.expected_carriers)}` : ''}${q.expected_homozygotes ? ` · two copies: ${esc(q.expected_homozygotes)}` : ''}</span>` : '';
   return `<span class="qc qc-${q.level}" data-tip="${esc(`<b>${esc(q.label)}</b>${esc(q.reason)}${extra}`)}">${QC_ICON[q.level]}${esc(q.label)}</span>`;
 };
-const tierBadge = (t, inline = false) =>
-  `<span class="tier${inline ? ' inline' : ''}" data-tip="${esc(`<b>Evidence ${t}: ${state.tiers?.[t]?.name || ''}</b>${esc(state.tiers?.[t]?.blurb || '')}`)}"><i style="background:${TIER_COLOR(t)}">${t}</i>${esc(state.tiers?.[t]?.name || '')}</span>`;
+// compact = letter chip only (cards); the tier name is in the tooltip and the filter legend.
+const tierBadge = (t, inline = false, compact = false) =>
+  `<span class="tier${inline ? ' inline' : ''}" data-tip="${esc(`<b>Evidence ${t}: ${state.tiers?.[t]?.name || ''}</b>${esc(state.tiers?.[t]?.blurb || '')}`)}"><i style="background:${TIER_COLOR(t)}">${t}</i>${compact ? '' : esc(state.tiers?.[t]?.name || '')}</span>`;
 
 // ---------------------------------------------------------------------------
 // state
@@ -166,7 +167,7 @@ applyTheme();
 // shell
 // ---------------------------------------------------------------------------
 const NAV = [
-  ['', 'Overview'], ['genome', 'Genome map'], ['traits', 'Traits'], ['genes', 'Genes'], ['snp', 'SNP lookup'],
+  ['', 'Overview'], ['genome', 'Genome map'], ['traits', 'Traits'], ['genes', 'Genes'], ['lineage', 'X, Y & mtDNA'], ['snp', 'SNP lookup'],
   null, ['clinvar', 'ClinVar'], ['gwas', 'GWAS associations'], ['pgs', 'Polygenic scores'], null, ['about', 'About & data'],
 ];
 
@@ -688,11 +689,10 @@ async function viewTraits(openId, params) {
     list.sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category) || a.evidence.localeCompare(b.evidence));
     $('#tcards').innerHTML = list.length ? `<div class="cards">${list.map((t) => `
       <div class="card ${t.status === 'called' ? '' : 'nodata'}" data-id="${t.id}">
-        ${tierBadge(t.evidence)}
-        <div class="t">${esc(t.title)}</div>
+        <div class="top"><div class="t">${esc(t.title)}</div>${tierBadge(t.evidence, false, true)}</div>
         <div class="l">${t.status === 'called' ? esc(t.label) : 'Not determined'}</div>
         ${t.status === 'called' && t.flag === 'notable' ? `<div class="flag">${ICON.flag} Worth a closer look</div>` : ''}${t.qc && t.qc.level !== 'plausible' ? `<div style="margin-top:.35rem">${qcBadge(t.qc)}</div>` : ''}
-        <div class="g">${esc(t.category_name)} · ${esc(t.genes.join(', '))} · <span class="mono">${Object.entries(t.genotypes).map(([k, v2]) => `${esc(k)} ${esc(v2)}${proxyNote(t, k)}`).join(' · ')}</span></div>
+        <div class="g">${esc(t.category_name)} · ${esc(t.genes.join(', '))} · <span class="mono">${Object.entries(t.genotypes).map(([k, v2]) => `<span class="gt">${esc(k)} ${esc(v2)}${proxyNote(t, k)}</span>`).join(' · ')}</span></div>
       </div>`).join('')}</div>` : '<div class="empty">No traits match these filters.</div>';
     $$('#tcards .card').forEach((c) => c.addEventListener('click', () => openTrait(c.dataset.id)));
   };
@@ -799,12 +799,114 @@ async function viewGene(name) {
       <div class="tile"><div class="v">${g.gwas_traits.length}</div><div class="k">GWAS traits</div></div>
       <div class="tile"><div class="v">${g.rsids.length}</div><div class="k">your SNPs</div></div>
     </div>
-    ${traits.length ? `<h2>Curated traits</h2><div class="cards" style="margin-bottom:1rem">${traits.map((t) => `<div class="card" data-href="#/traits/${t.id}">${tierBadge(t.evidence)}<div class="t">${esc(t.title)}</div><div class="l">${esc(t.label || 'Not determined')}</div></div>`).join('')}</div>` : ''}
+    ${traits.length ? `<h2>Curated traits</h2><div class="cards" style="margin-bottom:1rem">${traits.map((t) => `<div class="card" data-href="#/traits/${t.id}"><div class="top"><div class="t">${esc(t.title)}</div>${tierBadge(t.evidence, false, true)}</div><div class="l">${esc(t.label || 'Not determined')}</div></div>`).join('')}</div>` : ''}
     <div class="grid2">
       ${g.clinvar.length ? `<div class="panel"><h2>ClinVar</h2><table class="data"><tbody>${g.clinvar.map((c) => `<tr class="click" data-href="#/snp/${esc(c.rsid)}"><td class="mono">${esc(c.rsid)}</td><td>${esc(c.significance)}</td><td>${'★'.repeat(c.stars)}</td></tr>`).join('')}</tbody></table></div>` : ''}
       ${g.gwas_traits.length ? `<div class="panel"><h2>GWAS traits</h2>${g.gwas_traits.slice(0, 60).map((t) => `<a class="chip" style="display:inline-block;margin:.15rem;color:var(--text-primary)" href="#/gwas/${encodeURIComponent(t)}">${esc(t)}</a>`).join('')}</div>` : ''}
       <div class="panel"><h2>Your SNPs in this gene's findings</h2>${g.rsids.map((r) => `<a class="mono" href="#/snp/${esc(r)}">${esc(r)}</a>`).join(' · ')}</div>
     </div>`;
+}
+
+
+// ---- sex chromosomes & lineage -----------------------------------------------------
+const confBadge = (c) => {
+  const t = { high: 'High confidence', moderate: 'Moderate confidence', low: 'Low confidence' }[c] || c;
+  const tip = { high: 'Many markers on your chip support this branch.', moderate: 'A few markers support this branch.',
+    low: 'Only one or two markers, or conflicting ones. Treat the sub-branch as a guess; the major branch is more reliable.' }[c] || '';
+  return `<span class="conf conf-${esc(c)}" data-tip="${esc(tip)}">${esc(t)}</span>`;
+};
+const crumbs = (path, highlight) => `<div class="crumbs">${path.map((n, i) =>
+  `<span class="crumb${n === highlight ? ' on' : ''}">${esc(n)}</span>${i < path.length - 1 ? '<span class="sep">›</span>' : ''}`).join('')}</div>`;
+const traitMini = (t) => `<div class="card" data-href="#/traits/${t.id}"><div class="top"><div class="t">${esc(t.title)}</div>${tierBadge(t.evidence, false, true)}</div>
+  <div class="l">${t.status === 'called' ? esc(t.label) : 'Not determined'}</div>${t.summary ? `<div class="s">${esc(t.summary)}</div>` : ''}
+  ${t.status === 'called' && t.flag === 'notable' ? `<div class="flag">${ICON.flag} Worth a closer look</div>` : ''}</div>`;
+const clinvarMini = (rows) => rows.length ? `<table class="data"><thead><tr><th>Gene</th><th>Variant</th><th>Significance</th><th>Call check</th></tr></thead><tbody>
+  ${rows.map((r) => `<tr class="click" data-href="#/snp/${esc(r.rsid)}"><td>${esc(r.gene)}</td><td class="mono">${esc(r.rsid)}</td><td>${esc(r.significance)}</td><td>${qcBadge(r.qc, true)}</td></tr>`).join('')}
+  </tbody></table>` : '<p class="muted">No ClinVar matches here.</p>';
+
+async function viewLineage() {
+  const d = await api('/api/lineage');
+  const c = d.counts;
+  const fetchHint = '<div class="empty"><p><b>Lineage reference trees aren\'t installed yet.</b></p><p>Run <code class="cmd">genebrowser db fetch lineage</code> (about 3 MB), then reload.</p></div>';
+  const inh = [
+    { k: 'Mitochondrial DNA', who: 'From your mother, her mother, and so on, unchanged except for rare mutations. Everyone has it.',
+      n: c.MT.markers, link: '#mt' },
+    { k: 'Y chromosome', who: 'Passed from father to son, so it traces the direct paternal line. Only people with a Y chromosome have it.',
+      n: c.Y.markers, link: '#y' },
+    { k: 'X chromosome', who: d.male ? 'You have one X, from your mother. Variants on it have their full effect because there is no second copy.'
+      : 'One X from each parent. A variant on one copy is often balanced by the other.', n: c.X.markers + c.XY.markers, link: '#x' },
+    { k: 'Autosomes (1–22)', who: 'Two copies each, one from each parent, reshuffled every generation. Most traits live here.', n: null, link: '#/genome' },
+  ];
+  const mt = d.mt, y = d.y;
+  content().innerHTML = `
+    <div class="pagehead"><div><h1>Sex chromosomes & lineage</h1>
+      <div class="muted">How the parts of your genome are inherited, what your chip says about your direct maternal and paternal lines,
+      and findings on the X chromosome and in mitochondrial DNA.</div></div></div>
+    <div class="inh">${inh.map((x) => `<a class="panel inhcard" href="${x.link.startsWith('#/') ? x.link : '#'}" data-jump="${x.link.startsWith('#/') ? '' : x.link.slice(1)}">
+      <div class="k">${esc(x.k)}</div><div class="muted">${esc(x.who)}</div>${x.n != null ? `<div class="n">${fmt(x.n)} markers in your file</div>` : ''}</a>`).join('')}</div>
+
+    <div class="panel" style="margin-top:1rem"><h2>Chromosomal sex (from your data)</h2>
+      <div class="tiles" style="margin:.4rem 0 .6rem">
+        <div class="tile"><div class="v" style="font-size:1.2rem">${esc(d.sex)}</div><div class="k">inferred</div></div>
+        <div class="tile"><div class="v">${pct(d.x_heterozygosity, 2)}</div><div class="k">of X markers show two different alleles</div></div>
+        <div class="tile"><div class="v">${fmt(d.y_calls)}</div><div class="k">Y markers with a result</div></div>
+      </div>
+      <p class="muted" style="margin:0">With one X chromosome, X markers almost never show two different alleles (the few that do are usually chip noise or the
+      shared X/Y regions). Y markers only give results if a Y chromosome is present. This is a genetic observation, not a statement about gender, and
+      some people have other chromosome combinations.</p></div>
+
+    <div class="grid2" style="margin-top:1rem">
+      <div class="panel" id="mt"><h2>Maternal line · mtDNA haplogroup</h2>
+        ${!d.installed ? fetchHint : !mt || mt.status !== 'ok' ? `<p class="muted">Not enough mitochondrial markers to call a haplogroup (${fmt(mt ? mt.tested : 0)} tested).</p>` : `
+        <div class="hg"><span class="hgname">${esc(mt.haplogroup)}</span>${mt.candidates.length
+          ? `<span class="conf conf-low" data-tip="${esc("The major branch fits all tested markers. Which sub-branch you belong to can't be told apart with the markers on your chip.")}">Sub-branch uncertain</span>`
+          : confBadge(mt.confidence)}</div>
+        ${mt.candidates.length ? `<p class="muted" style="margin:.3rem 0">Your markers fit equally well with <b>${mt.candidates.map(esc).join('</b> or <b>')}</b>
+          (the same mutation arose independently on different branches), so the shared parent branch is shown.</p>` : ''}
+        ${mt.about ? `<p>${esc(mt.about)}</p>` : ''}
+        <h3>Path from the root of the human maternal tree</h3>${crumbs(mt.lineage, mt.haplogroup)}
+        <dl class="kv"><dt>Mitochondrial markers tested</dt><dd>${fmt(mt.tested)}</dd>
+          <dt>Informative for this branch</dt><dd>${fmt(mt.informative)}</dd>
+          <dt>Matching mutations</dt><dd class="mono">${mt.found.map(esc).join(', ') || '–'}</dd>
+          <dt>Expected but absent</dt><dd class="mono">${mt.missing.map(esc).join(', ') || 'none'}</dd>
+          <dt>Unexplained differences</dt><dd class="mono">${mt.extra.map(esc).join(', ') || 'none'}</dd>
+          <dt>Fit quality</dt><dd>${(mt.quality * 100).toFixed(0)}%</dd></dl>
+        <p class="faint" style="font-size:.82rem">PhyloTree Build 17 (van Oven &amp; Kayser 2009). Chips test a few hundred of the 16,569 mitochondrial positions,
+          so this is a broad branch; full mtDNA sequencing would resolve it precisely.</p>`}
+      </div>
+      <div class="panel" id="y"><h2>Paternal line · Y-DNA haplogroup</h2>
+        ${!d.installed ? fetchHint : y && y.status === 'no_y' ? `<p class="muted">Your file has no Y-chromosome results, so there's no paternal Y line to read.
+          Y-DNA passes from father to son: a father, brother or paternal uncle's test would show it.</p>` :
+          !y || y.status !== 'ok' ? '<p class="muted">Not enough Y markers to call a haplogroup.</p>' : `
+        <div class="hg"><span class="hgname">${esc(y.short_name)}</span><span class="muted mono">${esc(y.haplogroup)}</span>${confBadge(y.confidence)}</div>
+        ${y.about ? `<p>${esc(y.about)}</p>` : ''}
+        <h3>Path from the root of the human paternal tree</h3>${crumbs(y.lineage, y.haplogroup)}
+        <dl class="kv"><dt>Y markers tested</dt><dd>${fmt(y.tested)}</dd>
+          <dt>Supporting SNPs</dt><dd>${fmt(y.supporting_snps)}</dd>
+          <dt>Conflicting SNPs</dt><dd>${fmt(y.conflicting_snps)}</dd>
+          <dt>Defining SNPs you carry</dt><dd class="mono">${y.defining_snps.map(esc).join(', ')}</dd></dl>
+        <p class="faint" style="font-size:.82rem">ISOGG 2016 Y tree as curated in yhaplo (software developed by 23andMe, Inc.). Newer trees
+          (YFull, FTDNA) split these branches much further.</p>`}
+      </div>
+    </div>
+
+    <div class="panel" id="x" style="margin-top:1rem"><h2>X chromosome</h2>
+      <p class="muted">${d.male ? 'With a single X, recessive X-linked variants are not masked by a second copy. That is why conditions like G6PD deficiency, haemophilia and red-green colour blindness are much more common in people with one X.'
+        : 'With two X chromosomes, one copy of a recessive X-linked variant usually makes you a carrier, though random X-inactivation can give partial effects.'}</p>
+      ${d.x_traits.length ? `<div class="cards">${d.x_traits.map(traitMini).join('')}</div>` : ''}
+      <h3 style="margin-top:1rem">ClinVar matches on X</h3>${d.clinvar_installed ? clinvarMini(d.clinvar_x) : '<p class="muted">ClinVar not installed.</p>'}
+      <div class="notice" style="margin-top:1rem"><b>Why red-green colour blindness isn't shown</b>
+        It's usually caused by rearrangements between the near-identical OPN1LW and OPN1MW genes, which genotyping chips can't read.
+        A simple colour-vision test is far more reliable.</div>
+    </div>
+
+    <div class="panel" style="margin-top:1rem"><h2>Mitochondrial health findings</h2>
+      <p class="muted">Each cell has hundreds of copies of mitochondrial DNA, and sometimes only some carry a variant (heteroplasmy). Chips can't measure
+        that proportion, so mitochondrial findings need clinical confirmation. They pass from mother to all her children.</p>
+      ${d.mt_traits.length ? `<div class="cards">${d.mt_traits.map(traitMini).join('')}</div>` : ''}
+      <h3 style="margin-top:1rem">ClinVar matches in mtDNA</h3>${d.clinvar_installed ? clinvarMini(d.clinvar_mt) : '<p class="muted">ClinVar not installed.</p>'}
+    </div>`;
+  $$('.inhcard[data-jump]').forEach((a) => { if (a.dataset.jump) a.addEventListener('click', (e) => { e.preventDefault(); document.getElementById(a.dataset.jump)?.scrollIntoView({ behavior: 'smooth' }); }); });
 }
 
 // ---- SNP lookup ----------------------------------------------------------------------
@@ -827,7 +929,7 @@ async function viewSnp(rsid) {
         <a href="https://www.ebi.ac.uk/gwas/variants/${esc(d.rsid)}" target="_blank" rel="noreferrer">GWAS Catalog</a> ·
         <a href="https://www.snpedia.com/index.php/${esc(d.rsid.charAt(0).toUpperCase() + d.rsid.slice(1))}" target="_blank" rel="noreferrer">SNPedia</a></div>
     </div><p class="faint" style="font-size:.8rem;margin:.5rem 0 0">Genotypes are on the forward (+) strand. External links reveal only the rsID you looked up.</p></div>
-    ${d.traits.length ? `<h2 style="margin-top:1.2rem">Curated traits</h2><div class="cards">${d.traits.map((t) => `<div class="card" data-href="#/traits/${t.id}">${tierBadge(t.evidence)}<div class="t">${esc(t.title)}</div><div class="l">${esc(t.label || 'Not determined')}</div></div>`).join('')}</div>` : ''}
+    ${d.traits.length ? `<h2 style="margin-top:1.2rem">Curated traits</h2><div class="cards">${d.traits.map((t) => `<div class="card" data-href="#/traits/${t.id}"><div class="top"><div class="t">${esc(t.title)}</div>${tierBadge(t.evidence, false, true)}</div><div class="l">${esc(t.label || 'Not determined')}</div></div>`).join('')}</div>` : ''}
     ${d.clinvar.length ? `<div class="panel" style="margin-top:1rem"><h2>ClinVar records</h2><table class="data"><thead><tr><th>Gene</th><th>Change</th><th>Significance</th><th>Review</th><th>Conditions</th></tr></thead><tbody>
       ${d.clinvar.map((r) => `<tr><td>${esc(r.gene)}</td><td class="mono">${esc(r.ref)}&gt;${esc(r.alt)}<div class="faint" style="font-size:.8rem">${esc(r.name)}</div></td><td>${esc(r.significance)}</td><td data-tip="${esc(esc(r.review_status))}">${'★'.repeat(r.stars)}${'☆'.repeat(4 - r.stars)}</td><td>${esc((r.phenotypes || '').split('|').slice(0, 3).join('; '))}</td></tr>`).join('')}</tbody></table></div>` : ''}
     ${d.gwas.length ? `<div class="panel" style="margin-top:1rem"><h2>GWAS associations</h2><table class="data"><thead><tr><th>Trait</th><th>Reported allele</th><th class="n">Effect</th><th class="n">p</th><th>Study</th></tr></thead><tbody>
@@ -966,6 +1068,7 @@ async function route() {
     else if (page === 'chromosome') await viewChromosome((parts[1] || '1').toUpperCase(), parts[2]);
     else if (page === 'traits') await viewTraits(parts[1], params);
     else if (page === 'genes') await viewGenes();
+    else if (page === 'lineage') await viewLineage();
     else if (page === 'gene') await viewGene(parts[1]);
     else if (page === 'snp') await viewSnp(parts[1]);
     else if (page === 'clinvar') await viewClinvar();

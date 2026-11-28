@@ -114,8 +114,11 @@ def _apply_outcome(result: TraitResult, outcome: dict | None) -> TraitResult:
     return result
 
 
-def evaluate(trait: Trait, genome: Genome, use_proxies: bool = True) -> TraitResult:
+def evaluate(trait: Trait, genome: Genome, use_proxies: bool = True,
+             male: bool | None = None) -> TraitResult:
     res = TraitResult(trait=trait, status="no_data")
+    if male is None and trait.rule.get("inheritance") == "x_linked":
+        male = genome.stats()["inferred_chromosomal_sex"].startswith("XY")
     if use_proxies:
         genome = ProxyGenome(genome)
     for rsid in trait.rsids:
@@ -147,8 +150,19 @@ def evaluate(trait: Trait, genome: Genome, use_proxies: bool = True) -> TraitRes
         return _apply_outcome(res, outcome)
 
     # allele_count
-    count = call.alleles.count(rule["allele"].upper())
-    if len(call.alleles) == 1:  # haploid call (male X, etc.)
+    allele = rule["allele"].upper()
+    inheritance = rule.get("inheritance", "autosomal")
+    single_copy = inheritance == "mitochondrial" or (inheritance == "x_linked" and male)
+    if single_copy:
+        # One copy of the chromosome: chips often still print it as "AA" or "GG".
+        if len(set(call.alleles)) > 1:
+            res.summary = ("Your chip reported two different alleles here, which shouldn't happen "
+                           "for a single-copy chromosome. Most likely a genotyping error.")
+            return res
+        count = 1 if allele in call.alleles else 0
+        return _apply_outcome(res, rule.get("outcomes_hemizygous", {}).get(count))
+    count = call.alleles.count(allele)
+    if len(call.alleles) == 1:  # haploid call reported as a single letter
         count = 2 if count else 0
     return _apply_outcome(res, rule["outcomes"].get(count))
 
@@ -156,11 +170,12 @@ def evaluate(trait: Trait, genome: Genome, use_proxies: bool = True) -> TraitRes
 def evaluate_all(traits: list[Trait], genome: Genome, include_sensitive: bool = False,
                  use_proxies: bool = True):
     results, hidden = [], 0
+    male = genome.stats()["inferred_chromosomal_sex"].startswith("XY")
     for t in traits:
         if t.sensitive and not include_sensitive:
             hidden += 1
             continue
-        results.append(evaluate(t, genome, use_proxies))
+        results.append(evaluate(t, genome, use_proxies, male))
     return results, hidden
 
 

@@ -32,6 +32,10 @@ labels about how strong that science is.
 - **GWAS Catalog**: thousands of genome-wide significant trait associations (chronotype,
   self-reported tiredness, neuroticism, coffee intake, height, ...), searchable.
 - **Polygenic scores** from the PGS Catalog, with coverage and an approximate percentile.
+- **X, Y & mtDNA**: chromosomal sex from X/Y calls, your direct **maternal line** (mtDNA
+  haplogroup, PhyloTree 17) and **paternal line** (Y haplogroup, ISOGG tree), with ambiguity
+  reported honestly; X-linked traits (G6PD deficiency) read correctly for people with one X;
+  mitochondrial findings (MT-RNR1 aminoglycoside hearing-loss variants).
 - **Proxy SNPs**: when your chip lacks a curated marker, Gene Browser can infer it from a
   neighbouring SNP that is inherited with it. Proxies, allele pairings and r² per ancestry are
   computed from phased 1000 Genomes haplotypes (`scripts/build_proxies.py`), never hand-typed,
@@ -72,6 +76,7 @@ Optional: download public databases (a one-off, a few hundred MB, stored in `~/.
 ```bash
 genebrowser db fetch clinvar          # NCBI ClinVar (public domain)
 genebrowser db fetch gwas             # NHGRI-EBI GWAS Catalog
+genebrowser db fetch lineage          # mtDNA + Y haplogroup trees (~3 MB)
 genebrowser db pgs PGS000001          # any polygenic score by PGS Catalog ID
 genebrowser db status
 ```
@@ -115,6 +120,9 @@ Gene Browser's code is MIT licensed. Downloaded databases keep their own terms:
 | [ClinVar](https://www.ncbi.nlm.nih.gov/clinvar/) (NCBI) | Public domain |
 | [GWAS Catalog](https://www.ebi.ac.uk/gwas/) (NHGRI-EBI) | EMBL-EBI terms of use; please cite |
 | [PGS Catalog](https://www.pgscatalog.org/) | Cite the score's publication and the catalog |
+| [PhyloTree 17](https://www.phylotree.org/) via [genepi/phylotree-rcrs-17](https://github.com/genepi/phylotree-rcrs-17) | MIT; cite van Oven & Kayser 2009 |
+| ISOGG 2016 Y tree via [23andMe/yhaplo](https://github.com/23andMe/yhaplo) | Yhaplo software developed by 23andMe, Inc.; see its licence |
+| [1000 Genomes](https://www.internationalgenome.org/) phased haplotypes via [Ensembl](https://rest.ensembl.org/) (proxy SNPs) | Open data |
 
 Not included on purpose: SNPedia (non-commercial licence) and PharmGKB (requires accepting a
 licence). Importers for them may come later as opt-in plugins.

@@ -1,0 +1,121 @@
+# Curated traits on the X chromosome and in mitochondrial DNA.
+#
+# rule.inheritance changes how copies are read:
+#   x_linked       people with one X (typically XY) have a single copy, so one variant
+#                  allele has the full effect; outcomes_hemizygous is used for them.
+#   mitochondrial  mtDNA is inherited from the mother only and present in many copies per
+#                  cell; a chip reports it as one allele (present / absent).
+
+- id: g6pd_a_minus
+  title: G6PD deficiency, A− variant (favism)
+  category: health
+  evidence: A
+  genes: [G6PD]
+  description: >
+    G6PD protects red blood cells from oxidative damage. Deficiency is the most common enzyme
+    deficiency in the world (hundreds of millions of people). Most people with it feel nothing
+    until a trigger, such as fava beans, some antimalarials (primaquine, tafenoquine), dapsone,
+    rasburicase or certain infections, causes red blood cells to break down (haemolysis).
+    The A− variant (Val68Met) is common in people with recent African ancestry.
+  caveats: >
+    G6PD is on the X chromosome. With one X, one copy means deficiency; with two X
+    chromosomes, one copy usually means carrier status with partial activity (variable,
+    because of X-inactivation). A− is defined by two changes (202A and 376G); this marker is
+    the one that reduces activity and nearly always occurs with the other. A simple blood
+    test measures G6PD activity directly.
+  rule:
+    type: allele_count
+    inheritance: x_linked
+    rsid: rs1050828
+    allele: T
+    expect: {gene: G6PD, aa: M}  # verified with scripts/verify_traits.py
+    outcomes:
+      0: {label: A− variant not detected, flag: typical}
+      1: {label: One copy of G6PD A− (carrier), flag: notable,
+          summary: "With two X chromosomes, one copy usually gives intermediate enzyme activity. Some carriers react to triggers."}
+      2: {label: Two copies of G6PD A−, flag: notable,
+          summary: "Likely G6PD deficient. Worth knowing before taking primaquine, dapsone or rasburicase; a blood test can confirm."}
+    outcomes_hemizygous:
+      0: {label: A− variant not detected, flag: typical}
+      1: {label: G6PD A− on your X chromosome, flag: notable,
+          summary: "With a single X, this usually means G6PD deficiency. Worth mentioning to a doctor before primaquine, dapsone or rasburicase; a blood test can confirm."}
+  references:
+    - {title: "MedlinePlus Genetics: G6PD deficiency", url: "https://medlineplus.gov/genetics/condition/glucose-6-phosphate-dehydrogenase-deficiency/"}
+    - {title: "CPIC guideline for G6PD", url: "https://cpicpgx.org/guidelines/"}
+
+- id: g6pd_mediterranean
+  title: G6PD deficiency, Mediterranean variant
+  category: health
+  evidence: A
+  genes: [G6PD]
+  description: >
+    The Mediterranean variant (Ser188Phe) causes a more severe G6PD deficiency than A−. It is
+    found mainly around the Mediterranean, the Middle East and South Asia. Fava beans
+    ("favism") and certain drugs can trigger haemolysis.
+  caveats: >
+    X-linked: with one X, one copy means deficiency. This is a rare variant in most
+    populations, so a positive chip call should be confirmed with an enzyme activity test.
+  rule:
+    type: allele_count
+    inheritance: x_linked
+    rsid: rs5030868
+    allele: A
+    expect: {gene: G6PD, aa: F}  # verified with scripts/verify_traits.py
+    outcomes:
+      0: {label: Mediterranean variant not detected, flag: typical}
+      1: {label: One copy (carrier), flag: notable}
+      2: {label: Two copies, flag: notable, summary: "Likely G6PD deficient; confirm with an enzyme test."}
+    outcomes_hemizygous:
+      0: {label: Mediterranean variant not detected, flag: typical}
+      1: {label: Mediterranean variant on your X chromosome, flag: notable,
+          summary: "With a single X, this usually means G6PD deficiency. Confirm with an enzyme test."}
+
+- id: mtrnr1_m1555
+  title: Aminoglycoside hearing-loss risk (MT-RNR1 m.1555A>G)
+  category: drug_response
+  evidence: A
+  genes: [MT-RNR1]
+  description: >
+    This mitochondrial variant makes the mitochondrial ribosome resemble a bacterial one, so
+    aminoglycoside antibiotics (gentamicin, tobramycin, amikacin and others) can bind to it
+    and cause permanent hearing loss, sometimes after a single dose. It is inherited from
+    the mother. Clinical guidelines (CPIC) recommend avoiding aminoglycosides in carriers
+    unless the infection is life-threatening and there's no alternative.
+  caveats: >
+    Rare (roughly 1 in 500 in some European studies). A chip call should be confirmed
+    clinically. Mitochondrial variants can be present in only some copies (heteroplasmy),
+    which chips can't measure.
+  rule:
+    type: allele_count
+    inheritance: mitochondrial
+    rsid: rs267606617
+    allele: G
+    outcomes:
+      0: {label: m.1555A>G not detected, flag: typical}
+    outcomes_hemizygous:
+      0: {label: m.1555A>G not detected, flag: typical}
+      1: {label: m.1555A>G detected, flag: notable,
+          summary: "If confirmed, worth recording in your medical notes: aminoglycoside antibiotics carry a high risk of permanent hearing loss for you and your maternal relatives."}
+  references:
+    - {title: "CPIC guideline for aminoglycosides and MT-RNR1", url: "https://cpicpgx.org/guidelines/"}
+
+- id: mtrnr1_m1494
+  title: Aminoglycoside hearing-loss risk (MT-RNR1 m.1494C>T)
+  category: drug_response
+  evidence: A
+  genes: [MT-RNR1]
+  description: >
+    A second mitochondrial ribosome variant with the same effect as m.1555A>G: aminoglycoside
+    antibiotics can cause permanent hearing loss. Inherited from the mother.
+  caveats: Rare. Confirm clinically; chips can't measure heteroplasmy.
+  rule:
+    type: allele_count
+    inheritance: mitochondrial
+    rsid: rs267606619
+    allele: T
+    outcomes:
+      0: {label: m.1494C>T not detected, flag: typical}
+    outcomes_hemizygous:
+      0: {label: m.1494C>T not detected, flag: typical}
+      1: {label: m.1494C>T detected, flag: notable,
+          summary: "If confirmed, aminoglycoside antibiotics carry a high risk of permanent hearing loss for you and your maternal relatives."}

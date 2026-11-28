@@ -46,6 +46,10 @@ FIXED = {
     "rs72921001": ("11", 6889648, "CC"),
     "rs4680": ("22", 19951271, "AG"),
     "rs53576": ("3", 8804371, "GG"),
+    "rs1050828": ("X", 153764217, "C"),    # single X copy, as in an XY file
+    "rs5030868": ("X", 153762634, "G"),
+    "rs267606617": ("MT", 1555, "A"),
+    "rs267606619": ("MT", 1494, "C"),
     # rs6265 deliberately omitted to demonstrate a "not in your file" result
 }
 

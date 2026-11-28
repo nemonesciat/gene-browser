@@ -126,10 +126,20 @@ def db_status():
 
 
 @db.command("fetch")
-@click.argument("source", type=click.Choice(["clinvar", "gwas", "all"]))
+@click.argument("source", type=click.Choice(["clinvar", "gwas", "lineage", "all"]))
 def db_fetch(source):
-    """Download and import ClinVar and/or the GWAS Catalog."""
+    """Download public databases: ClinVar, the GWAS Catalog, lineage trees (mtDNA / Y)."""
+    from . import lineage
     from .sources import clinvar, gwas
+    if source in ("lineage", "all"):
+        click.echo("Fetching mtDNA (PhyloTree 17) and Y (ISOGG via yhaplo) trees", err=True)
+        try:
+            lineage.fetch()
+        except Exception as e:
+            raise click.ClickException(f"lineage download failed ({e})") from e
+        click.secho("Installed lineage reference trees.", fg="green", err=True)
+        if source == "lineage":
+            return
     con = store.connect()
     for name, mod in (("clinvar", clinvar), ("gwas", gwas)):
         if source in (name, "all"):
