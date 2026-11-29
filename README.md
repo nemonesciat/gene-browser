@@ -44,6 +44,11 @@ labels about how strong that science is.
   (lactose, alcohol, caffeine, folate), drug response (CYP2C19, CYP2C9, VKORC1, SLCO1B1), health
   predispositions (Factor V Leiden, HFE, APOE*), physical traits, fitness, senses and the popular
   "personality genes" (honestly graded as speculative).
+- **Compare a relative**: load a second person's file to see whether you share DNA, how much,
+  and which relationship fits. Kinship uses the KING-robust estimator, which needs no phasing
+  and no allele frequencies; shared stretches are found from runs without opposite homozygotes,
+  and stretches shared on both copies separate full siblings from a parent and child. The second
+  file is read in memory and discarded — never saved, never uploaded.
 - **Runs of homozygosity**: long stretches where both your copies are identical, drawn on every
   chromosome and grouped by length, with a plain explanation of what short and long runs mean.
   The page asks before showing results, since long runs can reveal that a person's parents are related.

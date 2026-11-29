@@ -917,6 +917,20 @@ def make_handler(app: App, port_ref: list[int]):
                     name = unquote(self.headers.get("X-Filename") or "upload")[:200]
                     s = app.load(body, name)
                     return self._json({"ok": True, "name": s.name, "markers": len(s.genome)})
+                if path == "/api/relative":
+                    s = self._session()
+                    if s is None:
+                        return
+                    from . import relatives
+                    from .parsers import load_genome_bytes
+                    name = unquote(self.headers.get("X-Filename") or "second file")[:200]
+                    try:
+                        other = load_genome_bytes(body, name)
+                    except Exception as e:  # noqa: BLE001 - a bad upload is the user's answer
+                        return self._error(400, f"Could not read that file: {e}")
+                    result = relatives.compare(s.genome, other)
+                    del other  # the second person's genome is never stored or written to disk
+                    return self._json({**result, "name": name})
                 if path == "/api/demo":
                     from . import demo
                     s = app.load(demo.generate().encode(), "Synthetic demo genome")

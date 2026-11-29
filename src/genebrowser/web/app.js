@@ -168,7 +168,7 @@ applyTheme();
 // ---------------------------------------------------------------------------
 const NAV = [
   ['', 'Overview'],
-  'Your DNA', ['synthesis', 'What it adds up to'], ['traits', 'Traits'], ['explore', 'Trait explorer'], ['carrier', 'Carrier & risk'], ['blood', 'Blood types'], ['pgx', 'Drug genes'], ['roh', 'Homozygosity'], ['genes', 'Genes'], ['genome', 'Genome map'], ['snp', 'SNP lookup'],
+  'Your DNA', ['synthesis', 'What it adds up to'], ['traits', 'Traits'], ['explore', 'Trait explorer'], ['carrier', 'Carrier & risk'], ['blood', 'Blood types'], ['pgx', 'Drug genes'], ['roh', 'Homozygosity'], ['relatives', 'Compare a relative'], ['genes', 'Genes'], ['genome', 'Genome map'], ['snp', 'SNP lookup'],
   'Story & world', ['story', 'Human story'], ['origins', 'Origins & world map'], ['painting', 'Chromosome painting'], ['lineage', 'X, Y & mtDNA'],
   'Databases', ['clinvar', 'ClinVar'], ['gwas', 'GWAS associations'], ['pgs', 'Polygenic scores'], ['addtraits', 'Add traits'],
   null, ['about', 'About & data'],
@@ -1359,6 +1359,71 @@ function selectionPanel(s) {
     <p class="faint" style="font-size:.8rem;margin-bottom:0">Field et al. 2016, Science 354:760; data CC0 (Dryad doi:10.5061/dryad.kd58f).</p></div>`;
 }
 
+// ---- relatives --------------------------------------------------------------------------
+const relState = { result: null, name: '' };
+function relKaryogram(d) {
+  const chroms = Object.keys(d.lengths);
+  const maxLen = Math.max(...Object.values(d.lengths));
+  const W = 1000, rowH = 15, lab = 30, H = chroms.length * rowH + 4;
+  const x = (bp) => lab + (bp / maxLen) * (W - lab - 6);
+  const band = (s, y, h, fill, label) => `<rect x="${x(s.start).toFixed(1)}" y="${y}" width="${Math.max(2, x(s.end) - x(s.start)).toFixed(1)}"
+    height="${h}" rx="1.5" fill="${fill}" data-tip="${esc(`<b>Chromosome ${s.chrom}</b>${(s.start / 1e6).toFixed(0)}–${(s.end / 1e6).toFixed(0)} Mb · ${s.mb.toFixed(1)} Mb · ${label}`)}"></rect>`;
+  return `<svg viewBox="0 0 ${W} ${H}" class="karyo" role="img" aria-label="Stretches of DNA shared between the two files">
+    ${chroms.map((ch, i) => {
+      const y = i * rowH + 4;
+      return `<text x="${lab - 8}" y="${y + 8}" text-anchor="end" class="axis">${ch}</text>
+        <rect x="${lab}" y="${y + 2}" width="${(x(d.lengths[ch]) - lab).toFixed(1)}" height="9" rx="2" fill="var(--grid)"></rect>
+        ${d.segments.filter((s) => s.chrom === ch).map((s) => band(s, y + 2, 9, 'var(--series-3)', 'shared on one copy')).join('')}
+        ${d.full_segments.filter((s) => s.chrom === ch).map((s) => band(s, y + 2, 9, 'var(--series-1)', 'shared on both copies')).join('')}`;
+    }).join('')}</svg>`;
+}
+function relResult(d) {
+  if (d.status === 'too_few_markers') {
+    return `<div class="empty">Only ${fmt(d.shared_markers)} markers are present in both files, and at least ${fmt(d.needed)} are needed.
+      That usually means the two files come from very different chips, or that one is not raw DNA data.</div>`;
+  }
+  const rows = [
+    ['Kinship coefficient', d.kinship.toFixed(4), 'about 0.25 for a parent or child, 0.125 for a half-sibling or grandparent, 0.0625 for a first cousin'],
+    ['DNA shared on one copy', `${d.shared_mb.toFixed(0)} Mb (${d.shared_percent}%)`, `stretches of at least ${d.thresholds.min_segment_mb} Mb`],
+    ['Shared on both copies', `${d.full_match_mb.toFixed(0)} Mb (${d.full_match_percent}%)`, 'siblings have about a quarter; a parent and child have none'],
+    ['Markers compared', fmt(d.shared_markers), 'present in both files'],
+  ];
+  return `<div class="bigresult"><span class="bg rel">${esc(d.headline)}</span>
+      <div><b>Most likely relationship</b><div class="muted">Compared with <b>${esc(d.name)}</b>. Degree of relationship: ${esc(d.degree)}.</div></div></div>
+    <div class="panel"><table class="data"><tbody>${rows.map(([k, v, note]) => `<tr><td class="nw">${esc(k)}</td>
+      <td class="n nw"><b>${esc(v)}</b></td><td class="faint">${esc(note)}</td></tr>`).join('')}</tbody></table></div>
+    ${d.segments.length ? `<div class="panel" style="margin-top:1rem"><h2>Where the shared DNA sits</h2>
+      <div class="chart">${relKaryogram(d)}</div>
+      <div class="legend faint"><span class="nw"><i style="background:var(--series-3)"></i>shared on one copy</span>
+        <span class="nw"><i style="background:var(--series-1)"></i>shared on both copies</span>
+        <span>Lengths are in millions of bases, not centimorgans, so they are not directly comparable to a testing company's "shared cM".</span></div></div>`
+      : '<div class="empty" style="margin-top:1rem">No shared stretches long enough to report.</div>'}`;
+}
+async function viewRelatives() {
+  content().innerHTML = `
+    <div class="pagehead"><div><h1>Compare with a relative</h1>
+      <div class="muted">Load a second person's DNA file to see whether you share DNA, how much, and what relationship fits.</div></div></div>
+    <div class="notice" style="margin-bottom:1rem"><b>Only use someone else's file with their permission.</b>
+      A DNA file says things about a person's health and family that they may not want shared, and a comparison can reveal relationships nobody expected —
+      that is not always welcome news. The second file is read in memory, compared, and discarded: it is never saved on this computer and never sent anywhere.</div>
+    <div class="panel"><h2>Second file</h2>
+      <p class="muted" style="margin-top:0">A 23andMe, AncestryDNA, MyHeritage or FamilyTreeDNA file, zipped or not.</p>
+      <input type="file" id="relfile" accept=".txt,.csv,.zip,.gz">
+      <div id="relmsg" class="faint" style="margin-top:.5rem"></div></div>
+    <div id="relout" style="margin-top:1rem">${relState.result ? relResult(relState.result) : ''}</div>`;
+  $('#relfile').onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    $('#relmsg').innerHTML = `Comparing ${esc(file.name)}…<div class="spinner"></div>`;
+    try {
+      const d = await api('/api/relative', { method: 'POST', body: file, headers: { 'X-Filename': encodeURIComponent(file.name) } });
+      relState.result = d; relState.name = file.name;
+      $('#relmsg').textContent = '';
+      $('#relout').innerHTML = relResult(d);
+    } catch (err) { $('#relmsg').textContent = 'Could not compare that file: ' + err.message; }
+  };
+}
+
 // ---- blood types ------------------------------------------------------------------------
 // escape first, then turn the surviving **markers** into bold: never the other way round
 const mdBold = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
@@ -2191,6 +2256,7 @@ async function route() {
     else if (page === 'painting') await viewPainting();
     else if (page === 'synthesis') await viewSynthesis();
     else if (page === 'blood') await viewBlood();
+    else if (page === 'relatives') await viewRelatives();
     else if (page === 'explore') await (parts[1] ? viewExploreTrait(parts[1]) : viewExplore(params));
     else if (page === 'genes') await viewGenes();
     else if (page === 'lineage') await viewLineage();

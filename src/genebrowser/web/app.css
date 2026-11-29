@@ -413,3 +413,7 @@ svg .tl { font-size: 10px; fill: var(--text-secondary); }
 .bmark .gt { font-weight: 600; }
 .panel.blood .bn { font-size: .86rem; margin: .35rem 0 0; }
 .bcav { margin: .5rem 0 0; font-size: .8rem; }
+
+/* compare a relative */
+.bigresult .bg.rel { font-size: 1.5rem; }
+#relfile { font: inherit; color: var(--text-secondary); }
