@@ -84,6 +84,10 @@ labels about how strong that science is.
   it most resembles, with a confidence bar and unlabelled windows left grey. Deliberately coarse:
   consumer files are unphased, so painting runs at continental scale (85% of labelled windows land
   in the right one for held-out reference people).
+- **Ancient ancestry**: how much of your DNA traces to each of the three ancient peoples who
+  formed Europe — Mesolithic hunter-gatherers, Anatolian early farmers and Bronze Age steppe
+  herders — plus two ancient outgroups. Checked against present-day groups whose published
+  answers are known, and that table is shown alongside your result.
 - **Genetic origins & world map**: a continental origins estimate and closest reference populations
   (supervised admixture against the 26 1000 Genomes populations, with bootstrap ranges and
   clearly stated gaps in the reference set); an interactive world map showing your reference

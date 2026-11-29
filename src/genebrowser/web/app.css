@@ -417,3 +417,9 @@ svg .tl { font-size: 10px; fill: var(--text-secondary); }
 /* compare a relative */
 .bigresult .bg.rel { font-size: 1.5rem; }
 #relfile { font: inherit; color: var(--text-secondary); }
+
+/* ancient ancestry */
+.anccards { display: grid; grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr)); gap: .8rem; margin-top: 1rem; }
+.anccard { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius); padding: .7rem .85rem; }
+.anccard .ah { display: flex; align-items: baseline; gap: .35rem; margin-bottom: .3rem; }
+.anccard .av { margin-left: auto; font-weight: 650; }

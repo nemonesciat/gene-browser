@@ -862,6 +862,11 @@ def make_handler(app: App, port_ref: list[int]):
                 return self._json(s._blood)
             if path == "/api/synthesis":
                 return self._json(s.synthesis_view())
+            if path == "/api/ancient":
+                from . import ancient
+                if getattr(s, "_ancient", None) is None:
+                    s._ancient = ancient.estimate(s.genome) or {}
+                return self._json(s._ancient or None)
             if path == "/api/painting":
                 from . import painting
                 if getattr(s, "_painting", None) is None:

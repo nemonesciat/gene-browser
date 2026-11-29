@@ -169,7 +169,7 @@ applyTheme();
 const NAV = [
   ['', 'Overview'],
   'Your DNA', ['synthesis', 'What it adds up to'], ['traits', 'Traits'], ['explore', 'Trait explorer'], ['carrier', 'Carrier & risk'], ['blood', 'Blood types'], ['pgx', 'Drug genes'], ['roh', 'Homozygosity'], ['relatives', 'Compare a relative'], ['genes', 'Genes'], ['genome', 'Genome map'], ['snp', 'SNP lookup'],
-  'Story & world', ['story', 'Human story'], ['origins', 'Origins & world map'], ['painting', 'Chromosome painting'], ['lineage', 'X, Y & mtDNA'],
+  'Story & world', ['story', 'Human story'], ['origins', 'Origins & world map'], ['painting', 'Chromosome painting'], ['ancient', 'Ancient ancestry'], ['lineage', 'X, Y & mtDNA'],
   'Databases', ['clinvar', 'ClinVar'], ['gwas', 'GWAS associations'], ['pgs', 'Polygenic scores'], ['addtraits', 'Add traits'],
   null, ['about', 'About & data'],
 ];
@@ -1359,6 +1359,44 @@ function selectionPanel(s) {
     <p class="faint" style="font-size:.8rem;margin-bottom:0">Field et al. 2016, Science 354:760; data CC0 (Dryad doi:10.5061/dryad.kd58f).</p></div>`;
 }
 
+// ---- ancient ancestry -------------------------------------------------------------------
+const ANC_COLOR = { HG: 'var(--series-3)', ANF: 'var(--series-4)', STEPPE: 'var(--series-2)',
+  EAS: 'var(--series-7)', AFR: 'var(--series-1)' };
+async function viewAncient() {
+  const d = await api('/api/ancient');
+  if (!d) { content().innerHTML = '<div class="empty">The ancient reference panel is not included in this build.</div>'; return; }
+  if (d.status !== 'ok') { content().innerHTML = `<div class="empty">Only ${fmt(d.markers)} markers are shared with the ancient panel, which is too few.</div>`; return; }
+  const shown = d.components.filter((c) => c.share >= 0.005);
+  const v = d.validation || {};
+  const names = {};
+  d.components.forEach((c) => { names[c.code] = c.name; });
+  return content().innerHTML = `
+    <div class="pagehead"><div><h1>Ancient ancestry</h1>
+      <div class="muted">Europe today was formed by three ancient peoples meeting. This estimates how much of your DNA came from each.</div></div></div>
+    <div class="notice" style="margin-bottom:1rem"><b>Approximate proportions, not a formal analysis.</b>
+      Published figures come from f-statistics with carefully chosen outgroups, which also test whether a model fits at all. This uses the same mixture method
+      as the origins pages, so read the percentages as rough. The model is built for European ancestry: the two ancient outgroups exist to catch ancestry the
+      European sources cannot explain, not to describe it properly.</div>
+    <div class="panel">
+      ${legend(shown.map((c) => ({ label: c.name, color: ANC_COLOR[c.code], value: pct(c.share, 0) })))}
+      ${segBar(shown.map((c) => ({ label: c.name, value: c.share, color: ANC_COLOR[c.code] })), 34)}
+      <div class="anccards">${shown.map((c) => `<div class="anccard">
+        <div class="ah"><span class="kind-dot" style="background:${ANC_COLOR[c.code]}"></span><b>${esc(c.name)}</b>
+          <span class="av num">${pct(c.share, 0)}</span></div>
+        <div class="muted">${esc(c.description)}</div>
+        <div class="faint" style="font-size:.78rem;margin-top:.3rem">90% range ${pct(c.range[0], 0)}–${pct(c.range[1], 0)} · ${fmt(c.references)} ancient reference individuals</div>
+      </div>`).join('')}</div>
+      <p class="faint" style="font-size:.8rem;margin-bottom:0">${fmt(d.markers)} of the ${fmt(d.shared)} markers your chip shares with the panel.
+        ${esc(d.model)}. Reference people: Allen Ancient DNA Resource (CC0).</p>
+    </div>
+    ${Object.keys(v).length ? `<div class="panel" style="margin-top:1rem"><h2>How the model scores on people whose answer is known</h2>
+      <p class="muted" style="margin-top:0">The same calculation run on present-day reference groups. These are not your results: they are the check that the
+      model behaves as published work says it should, which is why the steppe share rises as you move north and east.</p>
+      <div class="tablewrap"><table><thead><tr><th>Group</th>${d.components.map((c) => `<th class="n nw">${esc(c.name.split(' ').slice(-1)[0])}</th>`).join('')}</tr></thead><tbody>
+        ${Object.entries(v).map(([grp, row]) => `<tr><td class="nw">${esc(grp)}</td>${d.components.map((c) => `<td class="n">${pct(row[c.code] || 0, 0)}</td>`).join('')}</tr>`).join('')}
+      </tbody></table></div></div>` : ''}`;
+}
+
 // ---- relatives --------------------------------------------------------------------------
 const relState = { result: null, name: '' };
 function relKaryogram(d) {
@@ -2257,6 +2295,7 @@ async function route() {
     else if (page === 'synthesis') await viewSynthesis();
     else if (page === 'blood') await viewBlood();
     else if (page === 'relatives') await viewRelatives();
+    else if (page === 'ancient') await viewAncient();
     else if (page === 'explore') await (parts[1] ? viewExploreTrait(parts[1]) : viewExplore(params));
     else if (page === 'genes') await viewGenes();
     else if (page === 'lineage') await viewLineage();
