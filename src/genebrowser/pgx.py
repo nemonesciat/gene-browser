@@ -28,7 +28,12 @@ from . import __version__, store
 
 API = "https://api.cpicpgx.org/v1/"
 GENES = ["CYP2C19", "CYP2C9", "CYP3A5", "CYP2B6", "CYP4F2", "VKORC1", "DPYD", "TPMT", "NUDT15",
-         "SLCO1B1", "ABCG2", "UGT1A1"]
+         "SLCO1B1", "ABCG2", "UGT1A1", "G6PD", "NAT2", "IFNL3", "MT-RNR1", "CFTR", "RYR1",
+         "CACNA1S", "HLA-A", "HLA-B"]
+# CYP2D6 is left out on purpose: a quarter of its clinically important alleles are whole-gene
+# deletions or duplications, which a genotyping chip cannot see, so any call would be wrong for
+# exactly the people it matters most to.
+EXCLUDED = {"CYP2D6": "its common variants are gene deletions and duplications, which arrays cannot detect"}
 DRUGS = {
     "CYP2C19": "clopidogrel, citalopram/escitalopram, sertraline, proton-pump inhibitors, voriconazole",
     "CYP2C9": "warfarin, phenytoin, NSAIDs such as celecoxib and ibuprofen, siponimod",
@@ -42,9 +47,44 @@ DRUGS = {
     "SLCO1B1": "statins, especially simvastatin",
     "ABCG2": "rosuvastatin",
     "UGT1A1": "atazanavir, irinotecan",
+    "G6PD": "rasburicase, primaquine and other drugs that stress red blood cells",
+    "NAT2": "isoniazid, hydralazine, sulfasalazine",
+    "IFNL3": "peginterferon alfa (hepatitis C)",
+    "MT-RNR1": "aminoglycoside antibiotics (gentamicin, tobramycin, amikacin)",
+    "CFTR": "ivacaftor (cystic fibrosis)",
+    "RYR1": "inhaled anaesthetics and succinylcholine (malignant hyperthermia)",
+    "CACNA1S": "inhaled anaesthetics and succinylcholine (malignant hyperthermia)",
+    "HLA-A": "carbamazepine",
+    "HLA-B": "abacavir, allopurinol, carbamazepine",
 }
 LICENSE = "CPIC database (cpicpgx.org); downloaded for local use. Check CPIC's terms before redistributing."
-_LOC = re.compile(r"g\.\d+([ACGT])>")
+_LOC = re.compile(r"[gm]\.\d+([ACGT])>")
+# CPIC lists the two mitochondrial variants that matter by position, without an rsID, so they
+# would silently drop out of a file that identifies markers by rsID. These two pairings are the
+# ones the curated traits already use, not a guess from the position number.
+MT_RSIDS = {"m.1555A>G": "rs267606617", "m.1494C>T": "rs267606619"}
+# What a result means, where the phenotype alone would mislead.
+CONTEXT = {
+    "CFTR": "CPIC's wording here is about whether the drug ivacaftor would work in someone who "
+            "has cystic fibrosis. It says nothing about whether you have or carry it.",
+    "RYR1": "'Uncertain susceptibility' is CPIC's term for the ordinary result: these genes are "
+            "checked for malignant hyperthermia, a dangerous reaction to some anaesthetics, and "
+            "a chip tests only a few of the many variants that cause it. It is not a worrying "
+            "finding, and it does not clear you either.",
+    "CACNA1S": "As for RYR1: this is about reactions to anaesthetics, and arrays test very few "
+               "of the relevant variants.",
+    "G6PD": "G6PD sits on the X chromosome, so people with one X have a single copy. A result "
+            "here is worth confirming with a clinical test, which is cheap and definitive.",
+    "NAT2": "Acetylator status affects isoniazid for tuberculosis, and some other drugs. It also "
+            "changes how quickly certain compounds from cooked meat are processed.",
+    "MT-RNR1": "Inherited down the maternal line. A variant here can cause permanent hearing "
+               "loss after aminoglycoside antibiotics, which are given urgently in sepsis, so it "
+               "is worth having on a medical record.",
+    "HLA-A": "HLA types are not read directly by genotyping chips; proper typing is a separate "
+             "laboratory test.",
+    "HLA-B": "HLA types are not read directly by genotyping chips; proper typing is a separate "
+             "laboratory test.",
+}
 
 
 def data_dir():
@@ -86,11 +126,14 @@ def available() -> bool:
 
 def call_gene(data: dict, genome) -> dict:
     gene = data["gene"]
+    haploid = gene.startswith("MT-")   # mitochondrial DNA comes in one version, not a pair
     loc_by_id = {}
     for loc in data["locations"]:
-        m = _LOC.match(loc.get("chromosomelocation") or "")
-        if loc.get("dbsnpid") and m:
-            loc_by_id[loc["id"]] = {"rsid": loc["dbsnpid"], "ref": m.group(1)}
+        where = loc.get("chromosomelocation") or ""
+        m = _LOC.match(where)
+        rsid = loc.get("dbsnpid") or MT_RSIDS.get(where)
+        if rsid and m:
+            loc_by_id[loc["id"]] = {"rsid": rsid, "ref": m.group(1)}
     # star allele -> {location id: variant base}
     alleles: dict[str, dict[int, str]] = {}
     for d in data["definitions"]:
@@ -122,8 +165,10 @@ def call_gene(data: dict, genome) -> dict:
     tested, untested = {}, []
     for lid, loc in loc_by_id.items():
         c = genome.get(loc["rsid"])
-        if c is not None and c.is_snv and len(c.alleles) == 2:
-            tested[lid] = c.alleles
+        if c is not None and c.is_snv and len(c.alleles) in (1, 2):
+            # One allele means one copy: the X in people with a single X, and mitochondrial DNA.
+            # Reading it as a pair keeps the matching below unchanged.
+            tested[lid] = c.alleles * 2 if len(c.alleles) == 1 else c.alleles
         elif any(lid in a for a in alleles.values()):
             untested.append(loc["rsid"])
     if not tested:
@@ -153,6 +198,21 @@ def call_gene(data: dict, genome) -> dict:
     def look(a, b):
         return pheno.get(f"{a}/{b}") or pheno.get(f"{b}/{a}")
 
+    if haploid:
+        # One copy, so report one allele rather than an invented pair.
+        single = sorted({a for a, b in likely} | {b for a, b in likely})
+        func = {f["name"]: f["clinicalfunctionalstatus"] for f in data["functions"]}
+        results = sorted({func[a] for a in single if func.get(a)})
+        return {
+            "gene": gene, "drugs": DRUGS.get(gene, ""), "context": CONTEXT.get(gene, ""),
+            "status": "ok" if single else "unexplained",
+            "assumes_untested_absent": len(cands) > len(likely),
+            "diplotypes": single[:12], "n_candidates": len(cands), "phenotypes": results,
+            "phenotype": results[0] if len(results) == 1 else None,
+            "allele_functions": {a: func.get(a) for a in single[:12]},
+            "tested": sorted({loc_by_id[lid]["rsid"] + ":" + g for lid, g in tested.items()}),
+            "untested": sorted(set(untested)),
+        }
     results = sorted({look(a, b) for a, b in likely if look(a, b)})
     func = {f["name"]: f["clinicalfunctionalstatus"] for f in data["functions"]}
     if likely and not results:  # no diplotype table (e.g. CYP4F2): describe the two alleles instead
@@ -161,6 +221,7 @@ def call_gene(data: dict, genome) -> dict:
     return {
         "gene": gene,
         "drugs": DRUGS.get(gene, ""),
+        "context": CONTEXT.get(gene, ""),
         "status": "ok" if likely else "unexplained",
         "assumes_untested_absent": len(cands) > len(likely),
         "diplotypes": [f"{a}/{b}" for a, b in likely][:12],

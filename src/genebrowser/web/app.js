@@ -1733,6 +1733,7 @@ async function viewPgx() {
       <div class="l">${esc(head)}</div>
       ${dip.length > 1 ? `<div class="s">Possible allele pairs: <span class="mono">${esc(dip.slice(0, 6).join(', '))}${dip.length > 6 ? '…' : ''}</span></div>` : ''}
       <div class="s">Affects: ${esc(g.drugs)}</div>
+      ${g.context ? `<div class="s faint">${esc(g.context)}</div>` : ''}
       <div class="g">${g.tested.length} defining position${g.tested.length === 1 ? '' : 's'} tested · ${g.untested.length} not on your chip${g.assumes_untested_absent ? ' · assumes the untested variants are absent' : ''}</div></div>`;
   };
   content().innerHTML = `

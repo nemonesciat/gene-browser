@@ -60,3 +60,33 @@ def test_untested_positions_listed():
 
 def test_no_data():
     assert pgx.call_gene(DATA, genome(rs9="AA"))["status"] == "no_data"
+
+
+MT_DATA = {
+    "gene": "MT-RNR1",
+    "locations": [{"id": 1, "dbsnpid": None, "chromosomelocation": "m.1555A>G"}],
+    "definitions": [{"id": 10, "name": "Reference", "matchesreferencesequence": True, "structuralvariation": False},
+                    {"id": 20, "name": "m.1555A>G", "matchesreferencesequence": False, "structuralvariation": False}],
+    "values": [{"alleledefinitionid": 10, "locationid": 1, "variantallele": "A"},
+               {"alleledefinitionid": 20, "locationid": 1, "variantallele": "G"}],
+    "functions": [{"name": "Reference", "clinicalfunctionalstatus": "normal risk"},
+                  {"name": "m.1555A>G", "clinicalfunctionalstatus": "increased risk"}],
+    "diplotypes": [],
+}
+
+
+def test_mitochondrial_genes_report_one_copy_not_a_pair():
+    """MT DNA is haploid; pairing its alleles would print the same phenotype twice."""
+    g = Genome(source_format="test")
+    g.add(Call("rs267606617", "MT", 1555, "G"))     # a single-letter call, as MT data arrives
+    r = pgx.call_gene(MT_DATA, g)
+    assert r["diplotypes"] == ["m.1555A>G"]
+    assert r["phenotype"] == "increased risk"
+
+
+def test_cpic_position_without_an_rsid_is_matched_by_coordinate():
+    """CPIC lists the two mitochondrial variants by position only, so they need the map."""
+    assert pgx.MT_RSIDS["m.1555A>G"] == "rs267606617"
+    g = Genome(source_format="test")
+    g.add(Call("rs267606617", "MT", 1555, "A"))
+    assert pgx.call_gene(MT_DATA, g)["phenotype"] == "normal risk"

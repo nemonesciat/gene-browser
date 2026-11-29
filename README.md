@@ -37,10 +37,11 @@ labels about how strong that science is.
   relative to an average person. Clearly labelled exploratory and calibrated across traits.
   Each trait shows **which populations the studies were done in**. You can score using only
   European, East Asian, African, South Asian, Latin American or Middle Eastern studies.
-- **Drug genes**: star-allele calls (e.g. CYP2C19 \*1/\*2) and metabolizer phenotypes for 12 genes
-  with CPIC prescribing guidelines, made from CPIC's own allele definitions. Every call lists
+- **Drug genes**: star-allele calls (e.g. CYP2C19 \*1/\*2) and metabolizer phenotypes for 21 genes
+  with CPIC prescribing guidelines, including G6PD, NAT2 acetylator status and the mitochondrial
+  MT-RNR1 variants behind antibiotic-related hearing loss, made from CPIC's own allele definitions. Every call lists
   what your chip didn't test. For curiosity, never for prescribing.
-- **50+ curated traits** with an **evidence grade (A–D)** on every result, covering metabolism
+- **55+ curated traits** with an **evidence grade (A–D)** on every result, covering metabolism
   (lactose, alcohol, caffeine, folate), drug response (CYP2C19, CYP2C9, VKORC1, SLCO1B1), health
   predispositions (Factor V Leiden, HFE, APOE*), physical traits, fitness, senses and the popular
   "personality genes" (honestly graded as speculative).

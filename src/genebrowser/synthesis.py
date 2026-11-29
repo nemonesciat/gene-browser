@@ -26,14 +26,15 @@ PATHWAYS = [
      "traits": ["alcohol_flush_aldh2", "alcohol_metabolism_adh1b"]},
     {"id": "iron", "name": "Iron handling",
      "text": "How much iron the gut absorbs and the body stores.",
-     "traits": ["hfe_hemochromatosis"]},
+     "traits": ["hfe_hemochromatosis", "iron_tmprss6"]},
     {"id": "folate", "name": "Folate & B vitamins",
      "text": "Folate processing and B12 absorption, which interact with diet and supplements.",
      "traits": ["folate_mthfr_c677t", "secretor_fut2"]},
     {"id": "pigment", "name": "Pigmentation & sunlight",
      "text": "Several genes set skin, hair and eye colour together. Lighter pigmentation means "
              "less natural protection from UV and more vitamin D made per minute of sun.",
-     "traits": ["red_hair_mc1r", "skin_slc24a5", "skin_slc45a2", "eye_color_herc2", "vitamin_d_gc"]},
+     "traits": ["red_hair_mc1r", "skin_slc24a5", "skin_slc45a2", "eye_color_herc2", "vitamin_d_gc",
+                "vitamin_d_dhcr7"]},
     {"id": "clotting", "name": "Blood clotting",
      "text": "Variants that raise clotting tendency act on different steps of the same cascade, "
              "so carrying more than one matters more than either alone.",
@@ -47,7 +48,13 @@ PATHWAYS = [
     {"id": "diet", "name": "Food tolerance & taste",
      "text": "Why the same food is comfortable for one person and not another.",
      "traits": ["lactase_persistence", "celiac_hla_dq25", "bitter_taste_tas2r38", "cilantro_or6a2",
-                "caffeine_cyp1a2", "gilbert_ugt1a1"]},
+                "caffeine_cyp1a2", "gilbert_ugt1a1", "fads1_fatty_acids", "appetite_mc4r"]},
+    {"id": "medicines", "name": "Medicines",
+     "text": "Variants that change how quickly common medicines are cleared. The Drug genes page "
+             "works these out properly, as star alleles with prescribing guidance.",
+     "traits": ["cyp2c19_star2", "cyp2c19_star17", "cyp2c9_star2", "cyp2c9_star3", "cyp3a4_star22",
+                "vkorc1_warfarin", "slco1b1_statin", "tpmt_star3c", "nudt15_r139c",
+                "mtrnr1_m1555", "mtrnr1_m1494", "g6pd_a_minus", "g6pd_mediterranean"]},
     {"id": "urate", "name": "Uric acid",
      "text": "How efficiently urate is cleared, which interacts with diet and alcohol.",
      "traits": ["urate_abcg2"]},
@@ -107,6 +114,12 @@ EXPOSURES = [
      "why": "Slower metabolisers keep caffeine in the blood longer. Studies linking this to heart "
             "risk disagree with each other, so treat the association as unsettled.",
      "consider": "Sleep quality and timing are the practical signal here."},
+    {"trait": "fads1_fatty_acids", "exposure": "Oily fish and seed oils",
+     "why": "This step converts plant-based omega-3 and omega-6 into the long-chain forms the "
+            "body uses. A slower version means less is produced from plant sources; oily fish "
+            "and algae oil supply the long-chain forms directly and skip the step entirely.",
+     "consider": "If the slower version shows up, direct sources matter more than flaxseed or "
+                 "walnuts. Diet dominates this one either way."},
     {"trait": "vitamin_d_gc", "exposure": "Sunlight and vitamin D",
      "why": "Affects measured vitamin D levels, which also depend heavily on latitude, season and skin tone.",
      "consider": "A blood test tells you your actual level; genotype only shifts the odds."},

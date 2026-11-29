@@ -1,0 +1,140 @@
+# Curated traits: nutrition and diet-related metabolism, plus one more drug-metabolism gene.
+# Alleles are on the GRCh37 forward (+) strand, matching 23andMe / AncestryDNA raw files.
+# Counted alleles and their direction were taken from the GWAS Catalog rather than from memory,
+# and every rule here is re-checked by scripts/verify_traits.py.
+
+- id: fads1_fatty_acids
+  title: Omega-3 and omega-6 processing (FADS1)
+  category: metabolism
+  evidence: B
+  genes: [FADS1, FADS2]
+  description: >
+    FADS1 controls a step that turns short plant-based fatty acids (the ALA in flaxseed or
+    walnuts, and linoleic acid in seed oils) into the long-chain forms the body actually uses,
+    including EPA, DHA and arachidonic acid. The common variants here change how fast that
+    conversion runs, which is one reason people differ in how much benefit they get from
+    plant sources versus oily fish.
+  caveats: >
+    This is one step in a pathway, and diet matters far more than genotype: someone who eats
+    oily fish gets the long-chain forms directly and skips the conversion entirely. The
+    frequency of these variants differs sharply between populations, which has been linked to
+    historical diets.
+  rule:
+    type: allele_count
+    rsid: rs174547
+    allele: C
+    expect_gwas: {trait: 'fatty acid(20:3)'}   # the substrate accumulates when this step is slower
+    outcomes:
+      0: {label: Faster conversion type, flag: typical,
+          summary: "The more efficient version at this marker: plant-based omega-3 and omega-6 are converted to their long-chain forms relatively well."}
+      1: {label: Intermediate conversion type, flag: typical,
+          summary: "One copy of the slower-converting version."}
+      2: {label: Slower conversion type, flag: info,
+          summary: "Two copies of the slower-converting version. Direct sources of EPA and DHA, such as oily fish or algae oil, bypass this step."}
+  references:
+    - {title: "Ameur et al. 2012, genetic adaptation of fatty acid metabolism", url: "https://pubmed.ncbi.nlm.nih.gov/22503634/"}
+
+- id: vitamin_d_dhcr7
+  title: Vitamin D from sunlight (DHCR7)
+  category: metabolism
+  evidence: B
+  genes: [DHCR7, NADSYN1]
+  description: >
+    DHCR7 sits at a fork in the road: the same molecule in skin can either become cholesterol
+    or, with ultraviolet light, vitamin D. Variants here shift how much is available for the
+    vitamin D route.
+  caveats: >
+    As with the other vitamin D markers, sun exposure and season dominate. Together these
+    variants explain only a small part of the difference between people.
+  rule:
+    type: allele_count
+    rsid: rs12785878
+    allele: T
+    expect_gwas: {trait: vitamin D}
+    outcomes:
+      0: {label: No higher-vitamin-D alleles here, flag: typical}
+      1: {label: One higher-vitamin-D allele, flag: typical}
+      2: {label: Two higher-vitamin-D alleles, flag: typical,
+          summary: "Associated with slightly higher average vitamin D levels."}
+  references:
+    - {title: "Wang et al. 2010, common genetic determinants of vitamin D insufficiency", url: "https://pubmed.ncbi.nlm.nih.gov/20541252/"}
+
+- id: iron_tmprss6
+  title: Iron and haemoglobin levels (TMPRSS6)
+  category: metabolism
+  evidence: B
+  genes: [TMPRSS6]
+  description: >
+    TMPRSS6 regulates hepcidin, the hormone that decides how much iron the gut absorbs. This
+    is one of the strongest common genetic influences on haemoglobin and iron measurements,
+    and it works in the opposite direction to the hereditary haemochromatosis variants.
+  caveats: >
+    This shifts averages, not diagnoses. Dietary iron, blood loss, menstruation, pregnancy and
+    inflammation all matter more. Low iron should be investigated rather than attributed to a
+    genotype.
+  rule:
+    type: allele_count
+    rsid: rs855791
+    allele: G
+    expect_gwas: {trait: hemoglobin}
+    outcomes:
+      0: {label: No higher-haemoglobin alleles here, flag: typical}
+      1: {label: One higher-haemoglobin allele, flag: typical}
+      2: {label: Two higher-haemoglobin alleles, flag: typical,
+          summary: "Associated with slightly higher average haemoglobin and iron measures."}
+  references:
+    - {title: "Benyamin et al. 2009, variants in TMPRSS6 associated with haemoglobin and iron", url: "https://pubmed.ncbi.nlm.nih.gov/19820697/"}
+
+- id: appetite_mc4r
+  title: Appetite and body weight (MC4R)
+  category: metabolism
+  evidence: B
+  genes: [MC4R]
+  description: >
+    MC4R is part of the brain circuit that registers fullness. Rare mutations in this gene are
+    among the strongest single causes of severe obesity; the common variant tested here has a
+    much smaller effect, nudging appetite and average body weight.
+  caveats: >
+    The effect of this common variant is small — on the order of a few hundred grams of body
+    weight on average — and is easily outweighed by everything else in a life. It says nothing
+    about willpower, and it is not a diagnosis.
+  rule:
+    type: allele_count
+    rsid: rs17782313
+    allele: C
+    expect_gwas: {trait: body mass index}
+    outcomes:
+      0: {label: No higher-appetite alleles here, flag: typical}
+      1: {label: One copy, flag: typical}
+      2: {label: Two copies, flag: typical,
+          summary: "Associated with slightly higher average appetite and body weight."}
+  references:
+    - {title: "Loos et al. 2008, common variants near MC4R and body weight", url: "https://pubmed.ncbi.nlm.nih.gov/18454148/"}
+
+- id: cyp3a4_star22
+  title: CYP3A4*22 (slower clearance of many medicines)
+  category: drug_response
+  evidence: B
+  genes: [CYP3A4]
+  description: >
+    CYP3A4 is involved in clearing a very large share of prescribed medicines, including some
+    statins and the transplant drug tacrolimus. The *22 variant reduces how much working enzyme
+    is made, so the same dose can produce higher drug levels.
+  caveats: >
+    CYP3A4 activity varies enormously for reasons that have nothing to do with genetics —
+    other medicines, grapefruit, liver health. Dosing decisions belong to a prescriber, not to
+    a chip.
+  rule:
+    type: allele_count
+    rsid: rs35599367
+    allele: A
+    expect_gwas: {trait: tacrolimus}
+    outcomes:
+      0: {label: No *22 allele, flag: typical,
+          summary: "The common version, associated with typical CYP3A4 activity."}
+      1: {label: One *22 allele, flag: notable,
+          summary: "Reduced CYP3A4 activity. Some medicines cleared by this enzyme may reach higher levels at a standard dose."}
+      2: {label: Two *22 alleles, flag: notable,
+          summary: "Markedly reduced CYP3A4 activity. Worth mentioning if tacrolimus or a statin is ever prescribed."}
+  references:
+    - {title: "Wang et al. 2011, intronic polymorphism in CYP3A4 affects hepatic expression", url: "https://pubmed.ncbi.nlm.nih.gov/20696960/"}

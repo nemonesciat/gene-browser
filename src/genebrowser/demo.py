@@ -75,6 +75,13 @@ FIXED = {
     "rs16969968": ("15", 78882925, "AG"),
     "rs2282679": ("4", 72608383, "GT"),
     "rs2187668": ("6", 32605884, "CC"),
+    # nutrition and one more drug-metabolism marker (synthetic genotypes, chosen to give a
+    # mix of outcomes rather than copied from any real file)
+    "rs174547": ("11", 61570783, "TC"),
+    "rs12785878": ("11", 71167449, "TT"),
+    "rs855791": ("22", 37462936, "AG"),
+    "rs17782313": ("18", 57851097, "TT"),
+    "rs35599367": ("7", 99366316, "GA"),
     # rs6265 deliberately omitted to demonstrate a "not in your file" result
 }
 

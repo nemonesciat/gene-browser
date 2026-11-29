@@ -423,3 +423,7 @@ svg .tl { font-size: 10px; fill: var(--text-secondary); }
 .anccard { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius); padding: .7rem .85rem; }
 .anccard .ah { display: flex; align-items: baseline; gap: .35rem; margin-bottom: .3rem; }
 .anccard .av { margin-left: auto; font-weight: 650; }
+
+/* keep a very long star-allele name from squeezing the gene name to one letter per line */
+.card .top .modetag { max-width: 62%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card .top .t { white-space: nowrap; }
