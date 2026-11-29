@@ -53,6 +53,12 @@ labels about how strong that science is.
 - **Runs of homozygosity**: long stretches where both your copies are identical, drawn on every
   chromosome and grouped by length, with a plain explanation of what short and long runs mean.
   The page asks before showing results, since long runs can reveal that a person's parents are related.
+- **Glossary on hover**: every term the app uses — heterozygous, star allele, intermediate
+  metaboliser, Yamnaya, Wielbark — carries two or three sentences and a link, attached to the
+  word wherever it appears, so looking something up never means leaving the page. Ancient sample
+  labels such as `Hungary_MN_AVK` are decoded the same way, into where the people were found,
+  when they lived and which archaeological culture they are assigned to. The text ships with the
+  app; links are only followed if you click one. The whole list is on its own page.
 - **File quality**: six checks on the file itself before you read anything it says — coverage and
   blank markers, call rate and heterozygosity chromosome by chromosome, long runs of consecutive
   no-calls, the X/Y pattern, agreement of positions and alleles with an independent reference panel

@@ -805,6 +805,12 @@ def make_handler(app: App, port_ref: list[int]):
                                    "db_path": str(store.db_path()),
                                    "loading": app.loading, "load_error": app.load_error,
                                    "app_mode": app.app_mode})
+            if path == "/api/glossary":
+                from . import glossary
+                return self._json(glossary.payload())
+            if path == "/api/glossary/group":
+                from . import glossary
+                return self._json(glossary.describe_group(q.get("label", "")))
             if path == "/api/sources":
                 return self._json(app.installer.state())
             if path == "/api/traits/catalog":

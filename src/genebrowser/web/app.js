@@ -171,7 +171,7 @@ const NAV = [
   'Your DNA', ['synthesis', 'What it adds up to'], ['traits', 'Traits'], ['explore', 'Trait explorer'], ['carrier', 'Carrier & risk'], ['blood', 'Blood types'], ['pgx', 'Drug genes'], ['roh', 'Homozygosity'], ['relatives', 'Compare a relative'], ['genes', 'Genes'], ['genome', 'Genome map'], ['snp', 'SNP lookup'], ['quality', 'File quality'],
   'Story & world', ['story', 'Human story'], ['origins', 'Origins & world map'], ['painting', 'Chromosome painting'], ['ancient', 'Ancient ancestry'], ['anclin', 'Ancient relatives'], ['lineage', 'X, Y & mtDNA'],
   'Databases', ['clinvar', 'ClinVar'], ['gwas', 'GWAS associations'], ['pgs', 'Polygenic scores'], ['addtraits', 'Add traits'],
-  null, ['about', 'About & data'],
+  null, ['glossary', 'Glossary'], ['about', 'About & data'],
 ];
 
 function renderShell() {
@@ -2404,6 +2404,187 @@ async function viewPgs() {
 }
 
 // ---- about -------------------------------------------------------------------------------------
+// ---- glossary: explanations attached to the words themselves ---------------------------
+// Reading your own genome throws up a lot of vocabulary. Rather than make you leave the page
+// to look a word up, every page is scanned after it renders and known terms get a dotted
+// underline; hovering or clicking one opens a card with a couple of sentences and a link.
+const gloss = { entries: null, byName: null, re: null, group: null, periods: {}, suffixes: {} };
+const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+async function loadGlossary() {
+  if (gloss.entries) return;
+  let d;
+  try { d = await api('/api/glossary'); } catch (_) { gloss.entries = []; return; }
+  gloss.entries = d.entries;
+  gloss.periods = d.periods;
+  gloss.suffixes = d.suffixes;
+  gloss.byName = new Map();
+  const names = [];
+  for (const e of d.entries) {
+    for (const n of [e.term, ...e.also]) { gloss.byName.set(n.toLowerCase(), e); names.push(n); }
+  }
+  names.sort((a, b) => b.length - a.length);
+  // Terms contain *, -, ' and accents, so the usual \b boundary will not do.
+  gloss.re = new RegExp(`(?<![\\w*'-])(${names.map(reEsc).join('|')})(?![\\w*-])`, 'gi');
+  // Ancient-sample group labels: Hungary_MN_AVK, Russia_EBA_Yamnaya, Italy_IA_Rome_o.
+  gloss.group = /(?<![\w_])[A-Z][A-Za-z]+(?:_[A-Za-z0-9ÀÖØöøÿ'’.-]+)+(?![\w_])/g;
+}
+
+// Decoding a label is the server's job, so that the rules live in one tested place.
+const groupCache = new Map();
+async function groupCard(label) {
+  if (!groupCache.has(label)) {
+    try { groupCache.set(label, await api(`/api/glossary/group?label=${encodeURIComponent(label)}`)); }
+    catch (_) { groupCache.set(label, null); }
+  }
+  const g = groupCache.get(label);
+  if (!g) return '';
+  const bits = [g.place, g.period, g.culture].filter(Boolean);
+  const links = [...g.links.map((l) => [l[0], l[1]])];
+  if (g.search) links.push(['Search Wikipedia', g.search]);
+  return `<div class="gpop-h"><b>${esc(bits.join(' · '))}</b><span class="gkind">ancient sample group</span></div>
+    ${g.text ? `<p>${esc(g.text)}</p>` : ''}
+    ${g.notes.length ? `<p class="faint">${esc(g.notes.join('; '))}</p>` : ''}
+    <p class="faint"><span class="mono">${esc(g.label)}</span> is how the Allen Ancient DNA Resource names this
+      group: where the people were found, when they lived, and the archaeological culture they are assigned to.</p>
+    <div class="gpop-l">${links.map((l) => `<a href="${esc(l[1])}" target="_blank" rel="noopener noreferrer">${esc(l[0])} ↗</a>`).join('')}</div>`;
+}
+
+function termCard(term) {
+  const e = gloss.byName.get(term.toLowerCase());
+  if (!e) return '';
+  return `<div class="gpop-h"><b>${esc(e.term)}</b><span class="gkind">${esc(e.kind)}</span></div>
+    <p>${esc(e.text)}</p>
+    <div class="gpop-l">${e.links.map((l) => `<a href="${esc(l[1])}" target="_blank" rel="noopener noreferrer">${esc(l[0])} ↗</a>`).join('')}</div>`;
+}
+
+const SKIP_TAGS = new Set(['A', 'CODE', 'INPUT', 'TEXTAREA', 'BUTTON', 'SELECT', 'OPTION', 'SCRIPT', 'STYLE', 'LABEL', 'H1', 'svg']);
+
+function annotate(root) {
+  if (!gloss.re || !root) return;
+  const texts = [];
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) {
+    const n = walk.currentNode;
+    if (!n.nodeValue || n.nodeValue.length < 3) continue;
+    let p = n.parentElement, skip = false;
+    while (p && p !== root) {
+      if (SKIP_TAGS.has(p.tagName) || p.classList.contains('gterm') || p.hasAttribute('data-tip')
+          || p.hasAttribute('data-href') || p.hasAttribute('data-action')) { skip = true; break; }
+      p = p.parentElement;
+    }
+    if (!skip) texts.push(n);
+  }
+  // Once per term per panel: enough to notice, not so much that the page turns into a rash.
+  const seen = new Set();
+  const panelOf = (n) => (n.parentElement && n.parentElement.closest('.panel, .tile, .card, .tablewrap')) || root;
+  for (const node of texts) {
+    const panel = panelOf(node);
+    const text = node.nodeValue;
+    const marks = [];
+    for (const m of text.matchAll(gloss.group)) {
+      if (gloss.periods[m[0].split(/[_.]/)[1]] === undefined && !m[0].includes('_')) continue;
+      marks.push({ start: m.index, end: m.index + m[0].length, word: m[0], group: true });
+    }
+    for (const m of text.matchAll(gloss.re)) {
+      const start = m.index, end = start + m[0].length;
+      if (marks.some((x) => start < x.end && end > x.start)) continue;
+      const hit = gloss.byName.get(m[0].toLowerCase());
+      if (!hit) continue;
+      marks.push({ start, end, word: m[0], key: hit.term });
+    }
+    if (!marks.length) continue;
+    marks.sort((a, b) => a.start - b.start);
+    const frag = document.createDocumentFragment();
+    let at = 0, used = false;
+    for (const mk of marks) {
+      if (mk.start < at) continue;
+      if (mk.key) {
+        const id = `${mk.key}|${panelKey(panel)}`;
+        if (seen.has(id)) continue;
+        seen.add(id);
+      }
+      frag.append(text.slice(at, mk.start));
+      const span = document.createElement('span');
+      span.className = 'gterm';
+      span.tabIndex = 0;
+      span.dataset[mk.group ? 'ggroup' : 'gterm'] = mk.word;
+      span.textContent = mk.word;
+      frag.append(span);
+      at = mk.end;
+      used = true;
+    }
+    if (!used) continue;
+    frag.append(text.slice(at));
+    node.parentNode.replaceChild(frag, node);
+  }
+}
+let panelIds = new WeakMap(), panelN = 0;
+function panelKey(el) {
+  if (!panelIds.has(el)) panelIds.set(el, ++panelN);
+  return panelIds.get(el);
+}
+
+// the card itself ------------------------------------------------------------------------
+let gpop = null, gpopT = null, gpopFor = null;
+function gpopEl() {
+  if (!gpop) {
+    gpop = document.createElement('div');
+    gpop.className = 'gpop';
+    gpop.addEventListener('mouseenter', () => clearTimeout(gpopT));
+    gpop.addEventListener('mouseleave', hideGloss);
+    document.body.appendChild(gpop);
+  }
+  return gpop;
+}
+async function showGloss(el) {
+  const html = el.dataset.ggroup ? await groupCard(el.dataset.ggroup) : termCard(el.dataset.gterm);
+  if (!html || !el.isConnected) return;
+  clearTimeout(gpopT);
+  gpopFor = el;
+  const p = gpopEl();
+  p.innerHTML = html;
+  p.style.display = 'block';
+  const r = el.getBoundingClientRect(), b = p.getBoundingClientRect();
+  let x = Math.min(r.left, innerWidth - b.width - 12);
+  let y = r.bottom + 8;
+  if (y + b.height > innerHeight - 8) y = Math.max(8, r.top - b.height - 8);
+  p.style.left = `${Math.max(8, x)}px`;
+  p.style.top = `${y}px`;
+}
+function hideGloss() {
+  clearTimeout(gpopT);
+  gpopT = setTimeout(() => { if (gpop) gpop.style.display = 'none'; gpopFor = null; }, 180);
+}
+document.addEventListener('mouseover', (e) => {
+  const el = e.target.closest && e.target.closest('.gterm');
+  if (el) { clearTimeout(gpopT); if (el !== gpopFor) gpopT = setTimeout(() => showGloss(el), 250); }
+  else if (gpopFor && !(e.target.closest && e.target.closest('.gpop'))) hideGloss();
+});
+document.addEventListener('focusin', (e) => { if (e.target.classList && e.target.classList.contains('gterm')) showGloss(e.target); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideGloss(); });
+
+// the A-Z page ---------------------------------------------------------------------------
+async function viewGlossary() {
+  await loadGlossary();
+  const kinds = [...new Set(gloss.entries.map((e) => e.kind))];
+  content().innerHTML = `
+    <div class="pagehead"><div><h1>Glossary</h1>
+      <div class="muted">Every term the app explains on hover, in one place.</div></div></div>
+    <div class="panel" style="margin-bottom:1rem"><p style="margin:0">Anywhere in the app, a word with a dotted underline has an
+      explanation behind it: hover it, or tap it on a touchscreen. Ancient sample labels such as <span class="mono">Hungary_MN_AVK</span>
+      are decoded the same way — where the people were found, when they lived and which archaeological culture they are assigned to.</p></div>
+    ${kinds.map((k) => `<div class="panel" style="margin-bottom:1rem"><h2>${esc(k[0].toUpperCase() + k.slice(1))}</h2>
+      ${gloss.entries.filter((e) => e.kind === k).map((e) => `<div class="gentry">
+        <div class="gname">${esc(e.term)}${e.also.length ? `<div class="faint" style="font-weight:400;font-size:.78rem">also ${esc(e.also.slice(0, 3).join(', '))}</div>` : ''}</div>
+        <div><p style="margin:0">${esc(e.text)}</p>
+          <div class="gpop-l">${e.links.map((l) => `<a href="${esc(l[1])}" target="_blank" rel="noopener noreferrer">${esc(l[0])} ↗</a>`).join('')}</div></div>
+      </div>`).join('')}</div>`).join('')}
+    <p class="faint" style="font-size:.8rem">These are general summaries, not statements about you. Archaeological cultures are defined by
+      pottery, burials and tools: the people who made them were not one genetic population, and none of them is anyone's ancestor in particular.
+      Links open the public page for that term and reveal nothing else.</p>`;
+}
+
 // ---- installing public databases --------------------------------------------------------
 // The databases are downloaded by the app itself, one at a time, with a bar that survives
 // moving between pages. Only public reference data is requested; nothing of yours is sent.
@@ -2574,7 +2755,10 @@ async function route() {
     else if (page === 'gwas') await viewGwas(parts[1], params);
     else if (page === 'pgs') await viewPgs();
     else if (page === 'about') await viewAbout();
+    else if (page === 'glossary') await viewGlossary();
     else content().innerHTML = '<div class="empty">Page not found.</div>';
+    await loadGlossary();
+    annotate(content());
   } catch (e) {
     if (/No genome loaded/.test(e.message)) { boot(); return; }
     content().innerHTML = `<div class="empty">Something went wrong: ${esc(e.message)}</div>`;
@@ -2629,6 +2813,7 @@ async function boot() {
   if (!state.status.loaded) { renderWelcome(state.status.load_error || undefined); return; }
   await ensure('summary');
   renderShell();
+  loadGlossary();
   route();
   pollInstall();
 }

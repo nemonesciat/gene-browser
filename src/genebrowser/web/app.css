@@ -221,6 +221,22 @@ code.cmd { background: var(--surface-2); padding: .1rem .4rem; border-radius: 5p
 /* call-quality badges */
 .minibar { display: inline-block; width: 7rem; height: 8px; vertical-align: middle; background: var(--surface-2); border-radius: 4px; overflow: hidden; }
 .minibar i { display: block; height: 100%; border-radius: 4px; background: var(--series-1); }
+/* A word the glossary explains: marked quietly, so a page of them still reads as prose. */
+.gterm { text-decoration: underline dotted var(--text-muted); text-underline-offset: 3px;
+  text-decoration-thickness: 1px; cursor: help; }
+.gterm:hover, .gterm:focus { text-decoration-color: var(--accent); color: var(--text-primary); outline: none; }
+.gpop { position: fixed; z-index: 60; display: none; max-width: 24rem; padding: .8rem .9rem;
+  background: var(--surface-1); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: var(--shadow); font-size: .85rem; color: var(--text-secondary); line-height: 1.5; }
+.gpop p { margin: .45rem 0 0; }
+.gpop-h { display: flex; align-items: baseline; gap: .5rem; justify-content: space-between; color: var(--text-primary); }
+.gpop-h b { font-size: .95rem; }
+.gkind { font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); white-space: nowrap; }
+.gpop-l { display: flex; flex-wrap: wrap; gap: .8rem; margin-top: .6rem; }
+.gpop-l a { font-size: .8rem; }
+.gentry { display: grid; grid-template-columns: 13rem 1fr; gap: 1rem; padding: .6rem 0; border-top: 1px solid var(--line); }
+.gentry .gname { font-weight: 600; color: var(--text-primary); }
+@media (max-width: 900px) { .gentry { grid-template-columns: 1fr; gap: .2rem; } }
 /* Only one database is downloaded at a time, so the other buttons wait their turn. */
 body.installing [data-action="install"] { pointer-events: none; opacity: .45; }
 .installbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: .7rem; padding: .55rem 1.2rem;
