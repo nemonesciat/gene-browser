@@ -93,6 +93,54 @@ def _match_mt(theirs: str, mine: list[str], paths) -> tuple[str, int] | None:
     return None
 
 
+# Ages are grouped so the map can be read at a glance, and so a slider is not needed to see
+# that a line's matches cluster in one period.
+BRACKETS = [(0, 3_000), (3_000, 8_000), (8_000, 20_000), (20_000, 10 ** 9)]
+BRACKET_LABELS = ["under 3,000 years", "3,000-8,000", "8,000-20,000", "over 20,000"]
+PLACE_ROUND = 1          # degrees; finer than this just scatters the same site over the map
+TOP_GROUPS_PER_PLACE = 4
+
+
+def _bracket(years: float) -> int:
+    for i, (lo, hi) in enumerate(BRACKETS):
+        if lo <= years < hi:
+            return i
+    return len(BRACKETS) - 1
+
+
+def _places(hits: list[dict], deepest: int) -> list[dict]:
+    """Group matches by where they were found, for the map.
+
+    Each place carries its counts per age bracket, and separately the counts for people on the
+    closest branch you share, so the page can filter without asking the server again.
+    """
+    by_spot: dict[tuple, dict] = {}
+    for h in hits:
+        key = (round(h["lat"] / PLACE_ROUND) * PLACE_ROUND, round(h["lon"] / PLACE_ROUND) * PLACE_ROUND)
+        spot = by_spot.get(key)
+        if spot is None:
+            spot = by_spot[key] = {"lat": key[0], "lon": key[1], "country": h["country"],
+                                   "n": 0, "close": 0, "oldest": 0,
+                                   "by_age": [0] * len(BRACKETS),
+                                   "close_by_age": [0] * len(BRACKETS), "_groups": {}}
+        b = _bracket(h["years"])
+        spot["n"] += 1
+        spot["by_age"][b] += 1
+        spot["oldest"] = max(spot["oldest"], h["years"])
+        if h["depth"] == deepest:
+            spot["close"] += 1
+            spot["close_by_age"][b] += 1
+        spot["_groups"][h["group"]] = spot["_groups"].get(h["group"], 0) + 1
+    out = []
+    for spot in by_spot.values():
+        groups = sorted(spot.pop("_groups").items(), key=lambda kv: -kv[1])
+        spot["groups"] = [list(g) for g in groups[:TOP_GROUPS_PER_PLACE]]
+        spot["more_groups"] = max(0, len(groups) - TOP_GROUPS_PER_PLACE)
+        out.append(spot)
+    out.sort(key=lambda s: -s["n"])
+    return out
+
+
 def find(mt_lineage: list[str] | None, y_lineage: list[str] | None) -> dict | None:
     rows = people()
     if rows is None:
@@ -129,8 +177,10 @@ def find(mt_lineage: list[str] | None, y_lineage: list[str] | None) -> dict | No
             "oldest": max(hits, key=lambda h: h["years"]),
             "matches": hits[:TOP_MATCHES],
             "by_country": sorted(countries.items(), key=lambda kv: -kv[1])[:12],
+            "places": _places(hits, deepest),
         }
     if not out:
         return None
     out["people_searched"] = len(rows)
+    out["age_brackets"] = BRACKET_LABELS
     return out

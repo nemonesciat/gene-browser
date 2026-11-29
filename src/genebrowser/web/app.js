@@ -1360,6 +1360,100 @@ function selectionPanel(s) {
     <p class="faint" style="font-size:.8rem;margin-bottom:0">Field et al. 2016, Science 354:760; data CC0 (Dryad doi:10.5061/dryad.kd58f).</p></div>`;
 }
 
+// Where the people who share a line were found. The same Equal Earth projection as the
+// origins map, but the points are places rather than populations: one circle per site,
+// sized by how many matches were found there.
+// Each line keeps its own filters, so changing one map never silently changes the other.
+const anclinState = { mt: { ages: null, closeOnly: false }, y: { ages: null, closeOnly: false } };
+const AGE_FILL = ['var(--seq-6)', 'var(--seq-5)', 'var(--seq-3)', 'var(--seq-2)'];
+
+function anclinCounts(place, f) {
+  const by = f.closeOnly ? place.close_by_age : place.by_age;
+  const ages = f.ages;
+  let n = 0, top = -1;
+  by.forEach((c, i) => {
+    if (ages !== null && ages !== i) return;
+    n += c;
+    if (c && top < 0) top = i;      // oldest bracket present is drawn first in the list
+  });
+  return { n, band: by.map((c, i) => [i, c]).filter(([i, c]) => c && (ages === null || ages === i)) };
+}
+
+function drawAnclinMap(el, w, section, f) {
+  const W = Math.max(640, el.clientWidth || 1000), sx = W / (2 * 2.7066), H = Math.round(sx * 2 * 1.3173) + 8;
+  const P = (lon, lat) => { const [x, y] = equalEarth(lon, lat); return [W / 2 + x * sx, H / 2 - y * sx]; };
+  let outline = '';
+  for (let lat = -90; lat <= 90; lat += 5) { const [x, y] = P(180, lat); outline += (lat === -90 ? 'M' : 'L') + x.toFixed(1) + ',' + y.toFixed(1); }
+  for (let lat = 90; lat >= -90; lat -= 5) { const [x, y] = P(-180, lat); outline += 'L' + x.toFixed(1) + ',' + y.toFixed(1); }
+  let s = `<path d="${outline}Z" fill="var(--surface-0)" stroke="var(--line)"/>`;
+  w.countries.forEach((c) => {
+    let dpath = '';
+    c.r.forEach((ring) => { ring.forEach(([lon, lat], i) => { const [x, y] = P(lon, lat); dpath += (i ? 'L' : 'M') + x.toFixed(1) + ',' + y.toFixed(1); }); dpath += 'Z'; });
+    s += `<path d="${dpath}" fill="var(--surface-2)" stroke="var(--line)" stroke-width=".5"/>`;
+  });
+  const drawn = section.places.map((pl) => ({ pl, ...anclinCounts(pl, f) })).filter((x) => x.n > 0);
+  const max = Math.max(1, ...drawn.map((x) => x.n));
+  // Biggest first, so a small nearby site still has somewhere to be clicked.
+  drawn.sort((a, b) => b.n - a.n);
+  drawn.forEach(({ pl, n, band }) => {
+    const [x, y] = P(pl.lon, pl.lat);
+    const r = 2.5 + Math.sqrt(n / max) * 16;
+    const oldest = band.length ? band[band.length - 1][0] : 0;
+    const total = f.closeOnly ? pl.close : pl.n;
+    const groups = pl.groups.map((g) => `${esc(g[0])} (${g[1]})`).join('<br>');
+    const head = n === total ? `${fmt(n)} ${n === 1 ? 'person' : 'people'} on your line`
+      : `${fmt(n)} of ${fmt(total)} people on your line match the filter`;
+    const tip = esc(`<b>${esc(pl.country)}</b>${head}, oldest ${fmt(pl.oldest)} years ago`
+      + `<br><span class="faint">Groups found here, all ages:</span><br>${groups}`
+      + (pl.more_groups ? `<br><span class="faint">and ${pl.more_groups} more group${pl.more_groups === 1 ? '' : 's'}</span>` : ''));
+    s += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${AGE_FILL[oldest]}" fill-opacity=".8"
+      stroke="var(--surface-1)" stroke-width="1" data-tip="${tip}"/>`;
+  });
+  const shown = drawn.reduce((a, x) => a + x.n, 0);
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img"
+    aria-label="Map of where ancient people sharing your line were found">${s}</svg>`;
+  return { shown, places: drawn.length };
+}
+
+function anclinMapPanel(kind, d) {
+  const section = d[kind];
+  const what = kind === 'mt' ? 'maternal' : 'paternal';
+  return `<div class="panel" style="margin-bottom:1rem"><h2>Where they were found — your ${what} line</h2>
+    <div class="filters" id="ancfilt-${kind}">
+      <span class="faint">Age</span>
+      <button class="chip on" data-age="all">All</button>
+      ${d.age_brackets.map((b, i) => `<button class="chip" data-age="${i}">${esc(b)}</button>`).join('')}
+      <span style="width:1rem"></span>
+      <label><input type="checkbox" id="anccls-${kind}"> Only the closest branch (${fmt(section.closest_count)} people)</label>
+    </div>
+    <div class="chart" id="ancmap-${kind}"></div>
+    <div class="legend faint">
+      ${d.age_brackets.map((b, i) => `<span class="nw"><i style="background:${AGE_FILL[i]}"></i>${esc(b)}</span>`).join('')}
+      <span>Circle area = people found there. Colour = the oldest of them. Hover for the archaeological groups.</span>
+    </div>
+    <p class="faint" id="anccount-${kind}" style="font-size:.8rem;margin-bottom:0"></p></div>`;
+}
+
+async function wireAnclinMap(kind, d) {
+  const el = $(`#ancmap-${kind}`);
+  if (!el) return;
+  const w = await world();
+  const f = anclinState[kind];
+  const redraw = () => {
+    const r = drawAnclinMap(el, w, d[kind], f);
+    $(`#anccount-${kind}`).textContent =
+      `${fmt(r.shown)} of ${fmt(d[kind].total)} matches shown, at ${fmt(r.places)} place${r.places === 1 ? '' : 's'}.`
+      + ' Each is where the remains were found, which is not always where that person lived their life.';
+  };
+  $$(`#ancfilt-${kind} .chip`).forEach((c) => c.addEventListener('click', () => {
+    f.ages = c.dataset.age === 'all' ? null : +c.dataset.age;
+    $$(`#ancfilt-${kind} .chip`).forEach((x) => x.classList.toggle('on', x === c));
+    redraw();
+  }));
+  $(`#anccls-${kind}`).addEventListener('change', (e) => { f.closeOnly = e.target.checked; redraw(); });
+  redraw();
+}
+
 // ---- ancient relatives ------------------------------------------------------------------
 function ancLineageSection(kind, d) {
   if (!d) return '';
@@ -1398,11 +1492,17 @@ async function viewAncientRelatives() {
       It means you and that person share one direct ancestor — their mother's mother's mother, or father's father's father — at the branch named.
       That ancestor may have lived thousands of years before either of you, and the shallower the shared branch, the more distant the connection.
       These are two single lines out of the thousands of ancestors you had even a few centuries back.</div>
+    ${d.mt && d.mt.total ? anclinMapPanel('mt', d) : ''}
+    ${d.y && d.y.total ? anclinMapPanel('y', d) : ''}
     ${ancLineageSection('mt', d.mt)}
     ${d.mt && d.y ? '<div style="height:1rem"></div>' : ''}
     ${ancLineageSection('y', d.y)}
     <p class="faint" style="font-size:.8rem;margin-top:1rem">Searched ${fmt(d.people_searched)} ancient individuals with a published haplogroup.
       Data: Allen Ancient DNA Resource (CC0); maternal branches resolved through PhyloTree 17.</p>`;
+  anclinState.mt = { ages: null, closeOnly: false };
+  anclinState.y = { ages: null, closeOnly: false };
+  if (d.mt && d.mt.total) await wireAnclinMap('mt', d);
+  if (d.y && d.y.total) await wireAnclinMap('y', d);
 }
 
 // ---- ancient ancestry -------------------------------------------------------------------

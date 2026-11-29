@@ -87,3 +87,28 @@ def test_find_without_a_called_lineage(monkeypatch):
 def test_missing_data_file(monkeypatch):
     monkeypatch.setattr(al, "people", lambda: None)
     assert al.find(MINE_MT, MINE_Y) is None
+
+
+def test_places_group_matches_by_where_they_were_found(monkeypatch):
+    rows = [
+        ["a1", "Group A", "Hungary", 47.2, 19.1, 1000, "H1b", ""],
+        ["a2", "Group A", "Hungary", 47.3, 19.0, 2000, "H1b", ""],   # same spot, rounded
+        ["a3", "Group B", "Hungary", 47.2, 19.1, 9000, "HV", ""],    # same spot, older, shallower
+        ["a4", "Group C", "Spain", 40.0, -3.0, 30000, "H1", ""],
+    ]
+    monkeypatch.setattr(al, "people", lambda: rows)
+    monkeypatch.setattr(al, "_mt_paths", lambda: PATHS)
+    places = al.find(MINE_MT, None)["mt"]["places"]
+    assert [p["n"] for places_ in [places] for p in places_] == [3, 1]
+    hu = places[0]
+    assert hu["country"] == "Hungary" and hu["oldest"] == 9000
+    assert hu["by_age"] == [2, 0, 1, 0]          # two recent, one in the 8-20k bracket
+    assert hu["close"] == 2 and hu["close_by_age"] == [2, 0, 0, 0]   # HV is a shallower share
+    assert hu["groups"][0] == ["Group A", 2]
+    assert places[1]["by_age"] == [0, 0, 0, 1]   # 30,000 years lands in the oldest bracket
+
+
+def test_age_brackets_cover_every_age():
+    assert al._bracket(0) == 0 and al._bracket(2_999) == 0
+    assert al._bracket(3_000) == 1 and al._bracket(19_999) == 2
+    assert al._bracket(45_000) == len(al.BRACKETS) - 1
