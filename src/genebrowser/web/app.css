@@ -469,3 +469,7 @@ svg .tl { font-size: 10px; fill: var(--text-secondary); }
 .chips a.chip:hover { border-color: var(--accent); color: var(--text-primary); }
 /* bold mid-sentence, where a <b> would break the line inside a .notice */
 .notice .strong { font-weight: 650; color: var(--text-primary); }
+
+/* a group the glossary can explain, marked without a glyph the font may not have */
+.notedot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
+  vertical-align: middle; margin-left: .35rem; opacity: .8; }

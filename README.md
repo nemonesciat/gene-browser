@@ -107,6 +107,10 @@ labels about how strong that science is.
   one region. Every archaeological group named is a page of its own: who has been sequenced,
   over what span of years, a close-up map of the sites, the maternal and paternal lines that
   ran through them, which of them your own two lines meet, and the groups found next door.
+- **Ancient peoples**: the whole set as a catalogue — 3,056 archaeological groups and 14,710
+  people on a world map, searchable by people, place or period, and filterable down to the
+  ones the glossary can explain. Group names are in the main search box too, so typing
+  "Yamnaya" or "Avar" goes straight there.
 - **Ancient ancestry**: how much of your DNA traces to each of the three ancient peoples who
   formed Europe — Mesolithic hunter-gatherers, Anatolian early farmers and Bronze Age steppe
   herders — plus two ancient outgroups. Checked against present-day groups whose published

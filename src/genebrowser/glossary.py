@@ -374,7 +374,7 @@ ARCHAEOLOGY: dict[str, tuple] = {
                    _wiki("Lepenski_Vir"), ["IronGates"]),
     "Pre-Pottery Neolithic": (("The first farming phase of the Near East, about 10,000 to 6500 BC, "
                                "before pottery was in use. Jericho and Göbekli Tepe belong to it."),
-                              _wiki("Pre-Pottery_Neolithic"), ["PPN", "PPNA", "PPNB", "PreCeramic"]),
+                              _wiki("Pre-Pottery_Neolithic"), ["PPN", "PPNA", "PPNB"]),
     "Latte": (("The stone-pillar house foundations of the Mariana Islands, from about AD 900, "
                "which give their name to the later period of Chamorro culture before European "
                "contact."), _wiki("Latte_stone"), []),
@@ -385,6 +385,48 @@ ARCHAEOLOGY: dict[str, tuple] = {
                         "between AD 400 and 900, whose ivory carving is among the finest in "
                         "the Arctic."),
                        _wiki("Old_Bering_Sea_culture"), ["OldBeringSea"]),
+    "Tisza": (("A late Neolithic culture of the Great Hungarian Plain, about 5000 to 4500 BC, "
+               "named after the river. Its people lived in long houses and tell settlements and "
+               "made dark incised pottery."), _wiki("Tisza_culture"), []),
+    "Khvalynsk": (("A Copper Age culture of the middle Volga, roughly 4900 to 3500 BC, whose "
+                   "cemeteries hold some of the earliest copper and sacrificed livestock on the "
+                   "steppe. Its people sit on the mixing cline that later produced the Yamnaya, "
+                   "without being their direct source."),
+                  _wiki("Khvalynsk_culture"), []),
+    "Afanasievo": (("The earliest Bronze Age culture of South Siberia, in the Altai and Minusinsk "
+                    "basin, about 3300 to 2500 BC. Its people are genetically close to the "
+                    "Yamnaya of the far-western steppe, which makes it one of the longest "
+                    "migrations known from ancient DNA."), _wiki("Afanasievo_culture"), []),
+    "Okunevo": (("A culture of the Minusinsk Basin in South Siberia in the late third and early "
+                 "second millennium BC, following the Afanasievo and known for its carved stone "
+                 "stelae. Its ancestry is largely local Siberian with some western steppe "
+                 "admixture, so it is a break with what came before rather than its "
+                 "continuation."), _wiki("Okunev_culture"), ["Okunev"]),
+    "Slavs": (("Speakers of Slavic languages, who spread across eastern, central and "
+               "southeastern Europe from about the 6th century AD. A 2025 study of more than "
+               "550 ancient genomes found a large ancestry shift between the 6th and 8th "
+               "centuries, with how much the newcomers mixed with the people already there "
+               "varying sharply from region to region."),
+              _wiki("Early_Slavs"), ["Slav", "Slavic"]),
+    "megalithic": (("Built of large stones: the chambered tombs and standing stones of Atlantic "
+                    "Europe. The earliest known are in Brittany around 4700 BC, and radiocarbon "
+                    "dating suggests the idea then spread along the coasts by sea within a few "
+                    "centuries. Many tombs were reused for generations."),
+                   _wiki("Megalith"), ["megalith"]),
+    "Ceramic Age": (("The Caribbean period from about 500 BC, when pottery-making people from "
+                     "northeastern South America settled the islands and largely replaced the "
+                     "people already living there: of 201 ceramic-age individuals sequenced in "
+                     "2020, only three carried any earlier island ancestry. AADR labels these "
+                     "burials simply 'Ceramic'."),
+                    _wiki("Saladoid"), ["Ceramic", "Saladoid"]),
+    "Archaic Age": (("The Caribbean period before pottery, beginning about 6,000 years ago, when "
+                     "the first settlers reached the islands. Ancient DNA shows they were a "
+                     "distinct population, not the ancestors of the later Ceramic Age arrivals; "
+                     "a community in western Cuba held on until Europeans came."),
+                    _wiki("Archaic_Age_(Americas)"), ["PreCeramic"]),
+    "Classic period": (("The height of Mesoamerican city-states, roughly AD 250 to 900; the Late "
+                        "Classic runs from about AD 600. Teotihuacan and the Maya cities belong "
+                        "to it."), _wiki("Mesoamerican_chronology"), ["LateClassic", "Classic"]),
     "Maya": (("The civilisation of southern Mexico and Central America, whose cities, writing and "
               "calendar reached their height between AD 250 and 900. Millions of Maya people live "
               "in the same region today."), _wiki("Maya_civilization"), []),
@@ -685,6 +727,22 @@ def _words(token: str) -> str:
     return _CAMEL.sub(" ", token.replace("-", " ")).strip()
 
 
+# A culture's name in a label often carries the phase in front of it: "LateAvar",
+# "EarlyMedieval", "MiddleLateAvar". Splitting those off finds the culture, and keeps the
+# phase as something the card can say.
+_PHASE = re.compile(r"^(Proto|Pre|Post|Initial|Early|Middle|Late|Final|Terminal)+(?=[A-Z])")
+# "-oLowEastAsia" marks an outlier and says what makes it one.
+_OUTLIER = re.compile(r"^o(?=[A-Z])")
+
+
+def _phase_of(token: str) -> tuple[str, str]:
+    """Split 'MiddleLateAvar' into its phase words and the name itself."""
+    m = _PHASE.match(token)
+    if not m or not token[m.end():]:
+        return "", token
+    return " to ".join(_words(m.group(0)).lower().split()), token[m.end():]
+
+
 def decode_group(label: str) -> dict | None:
     """Turn an AADR group label such as 'Hungary_MN_AVK' into readable parts."""
     if not label:
@@ -699,9 +757,24 @@ def decode_group(label: str) -> dict | None:
         return None
     out = {"label": label, "place": parts[0].replace("-", " "), "period": "", "rest": [],
            "notes": tails}
-    for p in parts[1:]:
+    for part in parts[1:]:
+        # A part can carry an outlier marker of its own: "LateAvar-oLowEastAsia".
+        keep = []
+        for piece in part.split("-"):
+            if piece == "o":
+                out["notes"].append(SUFFIXES["o"])
+            elif _OUTLIER.match(piece):
+                out["notes"].append(f"{SUFFIXES['o']} ({_words(piece[1:])})")
+            else:
+                keep.append(piece)
+        p = "-".join(keep)
+        if not p:
+            continue
+        phase, bare = _phase_of(p)
         if p in PERIODS and not out["period"]:
             out["period"] = PERIODS[p]
+        elif phase and bare in PERIODS and not out["period"]:
+            out["period"] = f"{phase.capitalize()} {PERIODS[bare]}"
         elif p in SUFFIXES:
             out["notes"].append(SUFFIXES[p])
         elif p.startswith("o") and len(p) > 1 and p[1:].isdigit():
@@ -709,9 +782,14 @@ def decode_group(label: str) -> dict | None:
         else:
             out["rest"].append(p)
     # Does any part name a culture the glossary knows? AADR runs names together, so
-    # "BellBeaker" has to be tried as "Bell Beaker" too.
+    # "BellBeaker" has to be tried as "Bell Beaker" too, and "LateAvar" as "Avar".
     for p in out["rest"] + parts:
-        hit = lookup(p.replace("-", " ")) or lookup(_words(p))
+        plain = p.replace("-", " ")
+        hit = lookup(plain) or lookup(_words(p))
+        if not hit:
+            phase, name = _phase_of(p)
+            if phase and (hit := lookup(name.replace("-", " ")) or lookup(_words(name))):
+                out["phase"] = phase
         if hit:
             out["culture"] = hit
             break
@@ -726,7 +804,7 @@ def describe_group(label: str) -> dict | None:
     culture = " ".join(_words(p) for p in g["rest"])
     entry = g.get("culture")
     out = {"label": label, "place": _words(g["place"]), "period": g["period"],
-           "culture": culture, "notes": g["notes"],
+           "culture": culture, "notes": g["notes"], "phase": g.get("phase", ""),
            "text": entry["text"] if entry else "",
            "links": entry["links"] if entry else []}
     if culture:
@@ -738,7 +816,8 @@ def describe_group(label: str) -> dict | None:
 
 # Words common enough that underlining every one would be noise rather than help. They
 # still have entries, and still appear on the glossary page; they are just not marked up.
-NO_MARK = {"gene", "enzyme", "antigen", "Maya", "exon", "intron", "promoter"}
+NO_MARK = {"gene", "enzyme", "antigen", "Maya", "exon", "intron", "promoter",
+           "Ceramic", "Classic", "megalith", "megalithic", "Slav", "Slavic"}
 
 
 def _entries() -> list[dict]:

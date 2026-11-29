@@ -169,7 +169,7 @@ applyTheme();
 const NAV = [
   ['', 'Overview'],
   'Your DNA', ['synthesis', 'What it adds up to'], ['traits', 'Traits'], ['explore', 'Trait explorer'], ['carrier', 'Carrier & risk'], ['blood', 'Blood types'], ['pgx', 'Drug genes'], ['roh', 'Homozygosity'], ['relatives', 'Compare a relative'], ['genes', 'Genes'], ['genome', 'Genome map'], ['snp', 'SNP lookup'], ['quality', 'File quality'],
-  'Story & world', ['story', 'Human story'], ['origins', 'Origins & world map'], ['painting', 'Chromosome painting'], ['ancient', 'Ancient ancestry'], ['anclin', 'Ancient relatives'], ['lineage', 'X, Y & mtDNA'],
+  'Story & world', ['story', 'Human story'], ['origins', 'Origins & world map'], ['painting', 'Chromosome painting'], ['ancient', 'Ancient ancestry'], ['anclin', 'Ancient relatives'], ['ancpeoples', 'Ancient peoples'], ['lineage', 'X, Y & mtDNA'],
   'Databases', ['clinvar', 'ClinVar'], ['gwas', 'GWAS associations'], ['pgs', 'Polygenic scores'], ['addtraits', 'Add traits'],
   null, ['glossary', 'Glossary'], ['about', 'About & data'],
 ];
@@ -233,7 +233,9 @@ function setupSearch() {
     const PAGES = [['story', 'Human story', 'history lineage ancestors timeline'], ['origins', 'Origins & world map', 'map world origins neanderthal migration ancient'],
       ['lineage', 'X, Y & mtDNA', 'haplogroup maternal paternal mitochondrial y chromosome'], ['carrier', 'Carrier & risk', 'carrier recessive risk odds'],
       ['explore', 'Trait explorer', 'explorer gwas traits'], ['addtraits', 'Add traits', 'add custom pgs polygenic pack'], ['pgs', 'Polygenic scores', 'pgs polygenic score'],
-      ['genome', 'Genome map', 'chromosome karyogram map'], ['about', 'About & data', 'about data sources licence privacy']];
+      ['genome', 'Genome map', 'chromosome karyogram map'], ['about', 'About & data', 'about data sources licence privacy'],
+      ['ancpeoples', 'Ancient peoples', 'ancient peoples cultures groups archaeology catalogue'],
+      ['anclin', 'Ancient relatives', 'ancient relatives haplogroup matches lines']];
     const pageHits = PAGES.filter(([, n, kw]) => n.toLowerCase().includes(ql) || kw.includes(ql)).slice(0, 3)
       .map(([h, n]) => ({ label: n, kind: 'Page', href: `#/${h}` }));
     items.unshift(...pageHits);  // pages first: they're what people usually mean
@@ -242,6 +244,15 @@ function setupSearch() {
       if (!state.exploreNames) { try { state.exploreNames = (await api('/api/explore')).items.map((i) => i.trait); } catch (_) { state.exploreNames = []; } }
       state.exploreNames.filter((n) => n.toLowerCase().includes(ql)).slice(0, 4)
         .forEach((n) => items.push({ label: n, kind: 'Explorer', href: `#/explore/${encodeURIComponent(n)}` }));
+    }
+    // Ancient peoples: the catalogue is one fetch, so it is only pulled once someone types
+    // something long enough to be a name rather than a prefix of everything.
+    if (ql.length >= 3) {
+      if (!peoples.rows) { try { peoples.rows = await api('/api/ancient/catalogue'); } catch (_) { peoples.rows = []; } }
+      const hits = peoples.rows.filter((g) => g.label.toLowerCase().includes(ql) || (g.culture || '').toLowerCase().includes(ql));
+      hits.sort((a, b) => b.n - a.n);
+      hits.slice(0, 4).forEach((g) => items.push({ label: `${g.label} (${fmt(g.n)} people)`, kind: 'Ancient people',
+        href: `#/ancgroup/${encodeURIComponent(g.label)}` }));
     }
     if (!items.length && state.summary.gwas_count) items.push({ label: `Search GWAS traits for “${q}”`, kind: 'GWAS', href: `#/gwas?q=${encodeURIComponent(q)}` });
     sel = 0;
@@ -1508,6 +1519,116 @@ async function viewAncientRelatives() {
   anclinState.y = { ages: null, closeOnly: false };
   if (d.mt && d.mt.total) await wireAnclinMap('mt', d);
   if (d.y && d.y.total) await wireAnclinMap('y', d);
+}
+
+// ---- the catalogue of ancient peoples -----------------------------------------------------
+// Every archaeological group in the set, not only the ones your own lines happen to touch.
+// The whole index is fetched once and filtered in the page, which keeps typing instant.
+const peoples = { rows: null, q: '', period: '', region: '', explained: false, sort: 'n' };
+const AGE_BANDS = [[0, 3000], [3000, 8000], [8000, 20000], [20000, Infinity]];
+const AGE_NAMES = ['under 3,000 years', '3,000–8,000', '8,000–20,000', 'over 20,000'];
+const bandOf = (years) => AGE_BANDS.findIndex(([lo, hi]) => years >= lo && years < hi);
+
+function peopleMatches() {
+  const q = peoples.q.toLowerCase();
+  let rows = peoples.rows.filter((g) =>
+    (!q || g.label.toLowerCase().includes(q) || (g.culture || '').toLowerCase().includes(q)
+      || (g.period || '').toLowerCase().includes(q))
+    && (!peoples.period || g.period === peoples.period)
+    && (!peoples.region || g.country === peoples.region)
+    && (!peoples.explained || g.explained));
+  const by = { n: (a, b) => b.n - a.n, old: (a, b) => b.oldest - a.oldest,
+    young: (a, b) => a.newest - b.newest, name: (a, b) => a.label.localeCompare(b.label) };
+  rows = rows.slice().sort(by[peoples.sort] || by.n);
+  return rows;
+}
+
+function drawPeoplesMap(el, w, rows) {
+  const W = Math.max(640, el.clientWidth || 1000), sx = W / (2 * 2.7066), H = Math.round(sx * 2 * 1.3173) + 8;
+  const P = (lon, lat) => { const [x, y] = equalEarth(lon, lat); return [W / 2 + x * sx, H / 2 - y * sx]; };
+  let outline = '';
+  for (let lat = -90; lat <= 90; lat += 5) { const [x, y] = P(180, lat); outline += (lat === -90 ? 'M' : 'L') + x.toFixed(1) + ',' + y.toFixed(1); }
+  for (let lat = 90; lat >= -90; lat -= 5) { const [x, y] = P(-180, lat); outline += 'L' + x.toFixed(1) + ',' + y.toFixed(1); }
+  let s = `<path d="${outline}Z" fill="var(--surface-0)" stroke="var(--line)"/>`;
+  w.countries.forEach((c) => {
+    let d = '';
+    c.r.forEach((ring) => { ring.forEach(([lon, lat], i) => { const [x, y] = P(lon, lat); d += (i ? 'L' : 'M') + x.toFixed(1) + ',' + y.toFixed(1); }); d += 'Z'; });
+    s += `<path d="${d}" fill="var(--surface-2)" stroke="var(--line)" stroke-width=".5"/>`;
+  });
+  const max = Math.max(1, ...rows.map((g) => g.n));
+  // Biggest first, so a small group beside a large one is still reachable by the pointer.
+  rows.slice().sort((a, b) => b.n - a.n).forEach((g) => {
+    const [x, y] = P(g.lon, g.lat);
+    const r = 2 + Math.sqrt(g.n / max) * 14;
+    const tip = esc(`<b>${esc(g.label)}</b>${fmt(g.n)} ${g.n === 1 ? 'person' : 'people'}, ${fmt(g.newest)}–${fmt(g.oldest)} years ago`
+      + (g.culture ? `<br>${esc([g.place, g.period, g.culture].filter(Boolean).join(' · '))}` : ''));
+    s += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${AGE_FILL[bandOf(g.oldest)]}" fill-opacity=".75"
+      stroke="var(--surface-1)" stroke-width=".8" data-tip="${tip}" data-href="#/ancgroup/${encodeURIComponent(g.label)}" style="cursor:pointer"/>`;
+  });
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img"
+    aria-label="World map of the archaeological groups in the set">${s}</svg>`;
+}
+
+const PEOPLE_ROWS = 300;        // enough to scroll through; the filters are how you narrow it
+
+function renderPeoples() {
+  const rows = peopleMatches();
+  const shown = rows.slice(0, PEOPLE_ROWS);
+  $('#peoplecount').textContent = `${fmt(rows.length)} group${rows.length === 1 ? '' : 's'}, `
+    + `${fmt(rows.reduce((a, g) => a + g.n, 0))} people` + (rows.length > PEOPLE_ROWS ? ` — listing the first ${PEOPLE_ROWS}.` : '.');
+  $('#peoplerows').innerHTML = shown.map((g) => `<tr data-href="#/ancgroup/${encodeURIComponent(g.label)}" style="cursor:pointer">
+    <td class="mono">${esc(g.label)}</td><td class="nw">${esc(g.place)}</td>
+    <td class="nw">${esc(g.period || '—')}</td>
+    <td>${esc(g.culture || '—')}${g.explained ? ' <i class="notedot" data-tip="The glossary has a note on this one"></i>' : ''}</td>
+    <td class="n">${fmt(g.n)}</td><td class="n nw">${fmt(g.oldest)}</td><td class="n nw">${fmt(g.newest)}</td></tr>`).join('')
+    || '<tr><td colspan="7" class="faint">No group matches that.</td></tr>';
+  const el = $('#peoplesmap');
+  if (el && WORLD) drawPeoplesMap(el, WORLD, rows.slice(0, 1200));
+}
+
+async function viewAncientPeoples() {
+  if (!peoples.rows) {
+    const d = await api('/api/ancient/catalogue').catch(() => null);
+    if (!d) { content().innerHTML = installHint('The ancient people set', 'genebrowser db fetch lineage', 'lineage'); return; }
+    peoples.rows = d;
+  }
+  const rows = peoples.rows;
+  const periods = [...new Set(rows.map((g) => g.period).filter(Boolean))].sort();
+  const regions = [...new Set(rows.map((g) => g.country))].sort();
+  const total = rows.reduce((a, g) => a + g.n, 0);
+  content().innerHTML = `
+    <div class="pagehead"><div><h1>Ancient peoples</h1>
+      <div class="muted">Every archaeological group in the set: ${fmt(rows.length)} of them, ${fmt(total)} people with a published maternal or paternal line.</div></div></div>
+    <div class="panel" style="margin-bottom:1rem">
+      <div class="filters" style="gap:.6rem">
+        <input id="peopleq" placeholder="Search a people, place or period — Yamnaya, Hungary, Viking…" style="min-width:20rem" value="${esc(peoples.q)}">
+        <select id="peopleperiod"><option value="">Any period</option>${periods.map((p) => `<option${p === peoples.period ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select>
+        <select id="peopleregion"><option value="">Anywhere</option>${regions.map((r) => `<option${r === peoples.region ? ' selected' : ''}>${esc(r)}</option>`).join('')}</select>
+        <select id="peoplesort">
+          <option value="n"${peoples.sort === 'n' ? ' selected' : ''}>Most people</option>
+          <option value="old"${peoples.sort === 'old' ? ' selected' : ''}>Oldest first</option>
+          <option value="young"${peoples.sort === 'young' ? ' selected' : ''}>Most recent first</option>
+          <option value="name"${peoples.sort === 'name' ? ' selected' : ''}>By name</option>
+        </select>
+        <label><input type="checkbox" id="peopleexp"${peoples.explained ? ' checked' : ''}> Only ones the glossary explains</label>
+      </div>
+      <div class="chart" id="peoplesmap" style="margin-top:.6rem"></div>
+      <div class="legend faint">${AGE_NAMES.map((b, i) => `<span class="nw"><i style="background:${AGE_FILL[i]}"></i>${esc(b)}</span>`).join('')}
+        <span>One circle per group, sized by people sequenced, coloured by its oldest. Click one to open it.</span></div>
+      <p class="faint" id="peoplecount" style="font-size:.85rem;margin:.4rem 0 0"></p>
+    </div>
+    <div class="panel"><div class="tablewrap"><table><thead><tr><th>Group</th><th>Place</th><th>Period</th><th>Culture</th>
+      <th class="n nw">People</th><th class="n nw">Oldest</th><th class="n nw">Most recent</th></tr></thead>
+      <tbody id="peoplerows"></tbody></table></div>
+      <p class="faint" style="font-size:.8rem;margin-bottom:0">Years before present. A dot marks a group the glossary has a note for. Open any row for the people in it.
+        Labels come from the Allen Ancient DNA Resource (CC0).</p></div>`;
+  await world();
+  renderPeoples();
+  $('#peopleq').addEventListener('input', debounce((e) => { peoples.q = e.target.value.trim(); renderPeoples(); }, 150));
+  $('#peopleperiod').addEventListener('change', (e) => { peoples.period = e.target.value; renderPeoples(); });
+  $('#peopleregion').addEventListener('change', (e) => { peoples.region = e.target.value; renderPeoples(); });
+  $('#peoplesort').addEventListener('change', (e) => { peoples.sort = e.target.value; renderPeoples(); });
+  $('#peopleexp').addEventListener('change', (e) => { peoples.explained = e.target.checked; renderPeoples(); });
 }
 
 // ---- one archaeological group, close up --------------------------------------------------
@@ -3007,6 +3128,7 @@ async function route() {
     else if (page === 'relatives') await viewRelatives();
     else if (page === 'ancient') await viewAncient();
     else if (page === 'anclin') await viewAncientRelatives();
+    else if (page === 'ancpeoples') await viewAncientPeoples();
     else if (page === 'ancgroup') await viewAncientGroup(parts.slice(1).join('/'));
     else if (page === 'explore') await (parts[1] ? viewExploreTrait(parts[1]) : viewExplore(params));
     else if (page === 'genes') await viewGenes();

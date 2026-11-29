@@ -321,3 +321,46 @@ def _tally_places(members: list[list]) -> dict[tuple, int]:
         key = (r[3], r[4], r[2])
         spots[key] = spots.get(key, 0) + 1
     return spots
+
+
+# ---- the whole set, as something to browse ------------------------------------------------
+#
+# 14,710 people in 3,056 groups. The pages above only ever show the groups your own two lines
+# happen to touch; this is the index to the rest, so the set can be read as a catalogue of
+# ancient peoples rather than only as a list of your matches.
+
+@lru_cache(maxsize=1)
+def catalogue() -> list[dict] | None:
+    rows = people()
+    if rows is None:
+        return None
+    try:
+        from . import glossary
+    except Exception:  # noqa: BLE001 - decoding is decoration
+        glossary = None
+    by_label: dict[str, dict] = {}
+    for _pid, label, country, lat, lon, years, mt_hg, y_hg in rows:
+        g = by_label.get(label)
+        if g is None:
+            g = by_label[label] = {"label": label, "n": 0, "oldest": 0, "newest": 10 ** 9,
+                                   "lat": lat, "lon": lon, "mt": 0, "y": 0, "_countries": {}}
+        g["n"] += 1
+        g["oldest"] = max(g["oldest"], years)
+        g["newest"] = min(g["newest"], years)
+        g["mt"] += 1 if mt_hg else 0
+        g["y"] += 1 if y_hg else 0
+        g["_countries"][country] = g["_countries"].get(country, 0) + 1
+    out = []
+    for g in by_label.values():
+        countries = sorted(g.pop("_countries").items(), key=lambda kv: -kv[1])
+        g["country"] = countries[0][0]
+        g["countries"] = len(countries)
+        d = glossary.describe_group(g["label"]) if glossary else None
+        g["place"] = d["place"] if d else g["label"].split("_")[0]
+        g["period"] = d["period"] if d else ""
+        g["culture"] = d["culture"] if d else ""
+        g["phase"] = d.get("phase", "") if d else ""
+        g["explained"] = bool(d and d["text"])
+        out.append(g)
+    out.sort(key=lambda g: -g["n"])
+    return out

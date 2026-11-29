@@ -901,6 +901,9 @@ def make_handler(app: App, port_ref: list[int]):
                     y = (lin.get("y") or {}).get("lineage") if (lin.get("y") or {}).get("status") == "ok" else None
                     s._anclin = ancient_lineages.find(mt, y) or {}
                 return self._json(s._anclin or None)
+            if path == "/api/ancient/catalogue":
+                from . import ancient_lineages
+                return self._json(ancient_lineages.catalogue())
             if path == "/api/ancient/group":
                 from . import ancient_lineages
                 lin = s.lineage()

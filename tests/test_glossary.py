@@ -97,3 +97,25 @@ def test_run_together_culture_names_in_labels_find_their_entry():
     """AADR writes 'BellBeaker'; the entry is 'Bell Beaker'."""
     assert "drinking vessels" in glossary.describe_group("Germany_BellBeaker")["text"]
     assert glossary.describe_group("Czechia_CordedWare_EBA")["period"] == "Early Bronze Age"
+
+
+def test_a_phase_in_front_of_a_culture_still_finds_it():
+    """AADR writes 'LateAvar' and 'MiddleLateAvar'; the culture is the same one."""
+    d = glossary.decode_group("Hungary_LateAvar")
+    assert d["culture"]["term"] == "Avars" and d["phase"] == "late"
+    assert glossary.decode_group("Hungary_MiddleLateAvar")["phase"] == "middle to late"
+
+
+def test_a_phase_in_front_of_a_period_is_read_as_one():
+    assert glossary.decode_group("England_EarlyMedieval")["period"] == "Early Medieval"
+
+
+def test_an_outlier_marker_says_what_makes_it_one():
+    notes = glossary.decode_group("Hungary_LateAvar-oLowEastAsia")["notes"]
+    assert notes and notes[0].endswith("(Low East Asia)")
+    assert "outlier" in notes[0]
+
+
+def test_caribbean_preceramic_is_not_the_near_eastern_one():
+    """'PreCeramic' in the Caribbean is the Archaic Age, not the Pre-Pottery Neolithic."""
+    assert glossary.decode_group("Cuba_PreCeramic")["culture"]["term"] == "Archaic Age"

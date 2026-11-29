@@ -203,3 +203,26 @@ def test_only_the_closest_sharers_are_marked_as_close(monkeypatch):
     assert people["g1"]["shares_mt"] == "H" and people["g1"]["close_mt"] is True
     assert people["g2"]["shares_mt"] == "R" and "close_mt" not in people["g2"]
     assert people["g2"]["close_y"] is True and "close_y" not in people["g3"]
+
+
+def test_catalogue_summarises_every_group(monkeypatch):
+    monkeypatch.setattr(al, "people", lambda: GROUP_ROWS)
+    al.catalogue.cache_clear()
+    c = al.catalogue()
+    al.catalogue.cache_clear()
+    by = {g["label"]: g for g in c}
+    assert len(c) == 4 and c[0]["label"] == "Hungary_MN_AVK"   # most people first
+    avk = by["Hungary_MN_AVK"]
+    assert avk["n"] == 3 and avk["mt"] == 2 and avk["y"] == 3
+    assert avk["oldest"] == 7000 and avk["newest"] == 6800
+    assert avk["country"] == "Hungary" and avk["countries"] == 1
+    assert avk["place"] == "Hungary" and avk["period"] == "Middle Neolithic"
+    assert avk["culture"] == "AVK" and avk["explained"] is True
+    assert by["Spain_EN"]["period"] == "Early Neolithic" and by["Spain_EN"]["culture"] == ""
+
+
+def test_catalogue_needs_the_data_file(monkeypatch):
+    monkeypatch.setattr(al, "people", lambda: None)
+    al.catalogue.cache_clear()
+    assert al.catalogue() is None
+    al.catalogue.cache_clear()
