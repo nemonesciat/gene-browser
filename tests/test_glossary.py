@@ -85,3 +85,15 @@ def test_a_bare_population_name_still_decodes():
     g = glossary.describe_group("Mbuti")
     assert g["place"] == "Mbuti" and not g["culture"] and "search" not in g
     assert glossary.describe_group("") is None
+
+
+def test_very_common_words_are_explained_but_not_underlined_everywhere():
+    by_term = {e["term"]: e for e in glossary.payload()["entries"]}
+    assert by_term["gene"]["mark"] == []          # still has an entry, never marked up
+    assert "heterozygous" in by_term["heterozygous"]["mark"]
+
+
+def test_run_together_culture_names_in_labels_find_their_entry():
+    """AADR writes 'BellBeaker'; the entry is 'Bell Beaker'."""
+    assert "drinking vessels" in glossary.describe_group("Germany_BellBeaker")["text"]
+    assert glossary.describe_group("Czechia_CordedWare_EBA")["period"] == "Early Bronze Age"

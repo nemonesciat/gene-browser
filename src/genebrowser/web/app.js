@@ -2421,7 +2421,8 @@ async function loadGlossary() {
   gloss.byName = new Map();
   const names = [];
   for (const e of d.entries) {
-    for (const n of [e.term, ...e.also]) { gloss.byName.set(n.toLowerCase(), e); names.push(n); }
+    for (const n of [e.term, ...e.also]) gloss.byName.set(n.toLowerCase(), e);
+    names.push(...e.mark);   // some words are too common to underline every time
   }
   names.sort((a, b) => b.length - a.length);
   // Terms contain *, -, ' and accents, so the usual \b boundary will not do.
