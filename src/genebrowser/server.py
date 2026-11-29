@@ -508,6 +508,51 @@ class Session:
                     return {"error": f"Could not build the human story view: {e}"}
             return self._story
 
+    def synthesis_view(self) -> dict:
+        """Pathways, exposures and what stands out, from results already computed."""
+        from . import pgx, roh, synthesis
+        if getattr(self, "_synthesis", None) is None:
+            pleio = []
+            # Sensitive traits (APOE above all) are hidden until the user asks to see them, so
+            # their variants must not leak back in through this table's copy counts.
+            hidden_rs: set[str] = set()
+            if not self.include_sensitive:
+                from .curated import load_traits
+                hidden_rs = {rs for t in load_traits() if t.sensitive for rs in t.rsids}
+            if store.db_path().exists():
+                con = store.connect()
+                store.load_user_rsids(con, self.genome.calls)
+                agg: dict[str, dict] = {}
+                for rsid, allele, trait, gene in con.execute(
+                        "SELECT g.rsid, g.risk_allele, g.trait, g.gene FROM gwas g "
+                        "JOIN temp.user_rsids u ON u.rsid = g.rsid"):
+                    if rsid in hidden_rs:
+                        continue
+                    c = self.genome.get(rsid)
+                    if not c or not c.is_snv or not allele or allele not in c.alleles:
+                        continue
+                    d = agg.setdefault(rsid, {"rsid": rsid, "gene": gene or "", "cats": {},
+                                              "copies": c.alleles.count(allele)})
+                    d["cats"].setdefault(self._category(trait), trait)
+                    if gene and not d["gene"]:
+                        d["gene"] = gene
+                con.close()
+                # Count distinct *kinds* of trait, not raw trait names: one metabolomics study
+                # measures thousands of molecules, which would otherwise swamp the list with a
+                # single experiment rather than showing a variant with genuinely broad effects.
+                pleio = sorted(({"rsid": v["rsid"], "gene": v["gene"], "copies": v["copies"],
+                                 "n": len(v["cats"]), "cats": sorted(v["cats"]),
+                                 "traits": [v["cats"][c] for c in sorted(v["cats"])][:4]}
+                                for v in agg.values() if len(v["cats"]) >= 4),
+                               key=lambda x: -x["n"])[:15]
+            if getattr(self, "_pgx", None) is None and pgx.available():
+                self._pgx = pgx.call_all(self.genome)
+            if getattr(self, "_roh", None) is None:
+                self._roh = roh.detect(self.genome)
+            self._synthesis = synthesis.build(self.traits, self.analysis.carriers,
+                                              getattr(self, "_pgx", None), self._roh, pleio)
+        return self._synthesis
+
     def archaic_view(self) -> dict | None:
         from . import archaic
         if getattr(self, "_archaic", None) is None:
@@ -810,6 +855,8 @@ def make_handler(app: App, port_ref: list[int]):
                 return self._json(r) if r else self._error(404, "Trait not scored")
             if path == "/api/lineage":
                 return self._json(s.lineage())
+            if path == "/api/synthesis":
+                return self._json(s.synthesis_view())
             if path == "/api/painting":
                 from . import painting
                 if getattr(s, "_painting", None) is None:

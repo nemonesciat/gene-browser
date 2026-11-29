@@ -381,3 +381,18 @@ svg .tl { font-size: 10px; fill: var(--text-secondary); }
 .regioncols { display: grid; grid-template-columns: repeat(auto-fill, minmax(28rem, 1fr)); gap: .4rem 2rem; margin-top: .9rem; }
 .regioncols h3 { margin: .3rem 0 .35rem; font-size: .95rem; display: flex; align-items: center; gap: .1rem; }
 .regioncols h3 .faint { margin-left: auto; font-weight: 400; }
+
+/* what it adds up to */
+.exposures { display: grid; grid-template-columns: repeat(auto-fill, minmax(26rem, 1fr)); gap: .8rem; }
+.expo { background: var(--surface-1); border: 1px solid var(--line); border-left: 3px solid var(--line);
+  border-radius: var(--radius); padding: .75rem .9rem; box-shadow: var(--shadow); }
+.expo.notable { border-left-color: var(--serious); }
+.expo .eh { display: flex; align-items: baseline; gap: .5rem; flex-wrap: wrap; margin-bottom: .35rem; }
+.expo .ex { font-weight: 650; }
+.expo .et { color: var(--text-secondary); font-size: .85rem; }
+.expo .er { font-size: .9rem; margin-bottom: .3rem; }
+.expo .ec { font-size: .87rem; margin-top: .4rem; padding-top: .4rem; border-top: 1px solid var(--line); }
+.card.pathway .plist { margin-top: .5rem; display: grid; gap: .15rem; }
+.card.pathway .prow { display: grid; grid-template-columns: auto minmax(0, 11rem) minmax(0, 1fr); gap: .4rem;
+  align-items: baseline; font-size: .85rem; cursor: pointer; }
+.card.pathway .prow:hover .pn { text-decoration: underline; }

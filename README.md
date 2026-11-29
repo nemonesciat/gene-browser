@@ -27,6 +27,11 @@ labels about how strong that science is.
   built from) and install them in one click; turn any GWAS association at your markers into a trait
   card; create your own single-SNP traits; import shared YAML trait packs. Added traits are stored
   in `~/.genebrowser/traits`, labelled as yours, and sortable alongside the built-in ones.
+- **What it adds up to**: one page that reads your results together — findings grouped by the
+  biological system they act on, the gene-environment pairs with real published evidence
+  (sunlight, alcohol, dietary iron, fava beans and certain medicines, gluten, smoking), and what
+  stands out across every page. It does not claim gene-gene interactions: those are rarely
+  replicated in humans, and a correlation needs a population, not one genome.
 - **Trait explorer**: every GWAS Catalog trait with at least 5 independent signals on your chip
   (about 1,500 traits on a typical AncestryDNA file), grouped into categories, with where you sit
   relative to an average person. Clearly labelled exploratory and calibrated across traits.

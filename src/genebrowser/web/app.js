@@ -168,7 +168,7 @@ applyTheme();
 // ---------------------------------------------------------------------------
 const NAV = [
   ['', 'Overview'],
-  'Your DNA', ['traits', 'Traits'], ['explore', 'Trait explorer'], ['carrier', 'Carrier & risk'], ['pgx', 'Drug genes'], ['roh', 'Homozygosity'], ['genes', 'Genes'], ['genome', 'Genome map'], ['snp', 'SNP lookup'],
+  'Your DNA', ['synthesis', 'What it adds up to'], ['traits', 'Traits'], ['explore', 'Trait explorer'], ['carrier', 'Carrier & risk'], ['pgx', 'Drug genes'], ['roh', 'Homozygosity'], ['genes', 'Genes'], ['genome', 'Genome map'], ['snp', 'SNP lookup'],
   'Story & world', ['story', 'Human story'], ['origins', 'Origins & world map'], ['painting', 'Chromosome painting'], ['lineage', 'X, Y & mtDNA'],
   'Databases', ['clinvar', 'ClinVar'], ['gwas', 'GWAS associations'], ['pgs', 'Polygenic scores'], ['addtraits', 'Add traits'],
   null, ['about', 'About & data'],
@@ -1359,6 +1359,48 @@ function selectionPanel(s) {
     <p class="faint" style="font-size:.8rem;margin-bottom:0">Field et al. 2016, Science 354:760; data CC0 (Dryad doi:10.5061/dryad.kd58f).</p></div>`;
 }
 
+// ---- what it adds up to -----------------------------------------------------------------
+const FLAG_DOT = (f) => `<span class="kind-dot" style="background:${f === 'notable' ? 'var(--serious)' : 'var(--text-muted)'}"></span>`;
+async function viewSynthesis() {
+  const d = await api('/api/synthesis');
+  const kindLabel = { trait: 'Trait', carrier: 'Carrier & risk', drug: 'Drug genes', roh: 'Homozygosity' };
+  content().innerHTML = `
+    <div class="pagehead"><div><h1>What it adds up to</h1>
+      <div class="muted">Your results read together: which findings act on the same system, where your genotype meets something you can change, and what stands out across every page.</div></div></div>
+    <div class="notice" style="margin-bottom:1rem"><b>What this can and can't do.</b>
+      It groups findings and lists gene-environment pairs that are actually published. It does <strong>not</strong> claim interactions between your genes:
+      statistical interaction between variants is rarely replicated in people, and a correlation needs a population, not one genome. Nothing here is medical advice.</div>
+
+    <h2>Stands out</h2>
+    ${d.stands_out.length ? `<div class="cards">${d.stands_out.slice(0, 12).map((s) => `<div class="card" data-href="${s.href}">
+        <div class="top"><div class="t">${esc(s.title)}</div>${s.evidence ? tierBadge(s.evidence, false, true) : `<span class="modetag">${esc(kindLabel[s.kind] || '')}</span>`}</div>
+        <div class="s">${esc(s.detail || '')}</div></div>`).join('')}</div>`
+      : '<div class="empty">Nothing flagged as notable. That is the most common result.</div>'}
+
+    <h2 style="margin-top:1.6rem">Things to watch out for</h2>
+    <p class="muted">Gene-environment pairs with published evidence, strongest first. These are the places where what you do can matter more than average — which is also why they're worth reading calmly rather than anxiously.</p>
+    ${d.exposures.length ? `<div class="exposures">${d.exposures.map((e) => `<div class="expo${e.flag === 'notable' ? ' notable' : ''}">
+        <div class="eh"><span class="ex nw">${esc(e.exposure)}</span><span class="et">${esc(e.title)}</span>${e.evidence ? tierBadge(e.evidence, false, true) : ''}</div>
+        <div class="er"><b>Your result:</b> ${esc(e.label || e.summary || '–')}</div>
+        <div class="muted">${esc(e.why)}</div>
+        <div class="ec"><b>Worth considering:</b> ${esc(e.consider)}</div></div>`).join('')}</div>`
+      : '<div class="empty">None of these markers are on your chip.</div>'}
+
+    <h2 style="margin-top:1.6rem">Findings that act on the same system</h2>
+    <p class="muted">Related results read together. Where several point the same way it is a simple count, not a combined prediction.</p>
+    <div class="cards">${d.pathways.map((p) => `<div class="card pathway">
+      <div class="top"><div class="t">${esc(p.name)}</div><span class="modetag">${p.n_notable ? `${p.n_notable} of ${p.n} notable` : `${p.n} typical`}</span></div>
+      <div class="s">${esc(p.text)}</div>
+      <div class="plist">${p.results.map((r) => `<div class="prow" data-href="#/traits/${r.id}" data-tip="${esc(`<b>${r.title}</b>${r.label || ''}${r.summary ? `<br>${r.summary}` : ''}`)}">${FLAG_DOT(r.flag)}<span class="pn ell">${esc(r.title)}</span><span class="pl faint ell">${esc(r.label || r.summary || '')}</span></div>`).join('')}</div>
+    </div>`).join('')}</div>
+
+    ${d.pleiotropy.length ? `<h2 style="margin-top:1.6rem">Variants that turn up again and again</h2>
+    <p class="muted">Variants you carry that turn up across several different <i>kinds</i> of trait. Counting trait names instead would just rank the variants measured by the biggest studies: a single metabolomics experiment measures thousands of molecules. This still describes what has been studied, not everything a variant does.</p>
+    <div class="tablewrap"><table><thead><tr><th>Variant</th><th>Gene</th><th class="n nw">Copies</th><th class="n nw">Kinds</th><th>Kinds of trait</th></tr></thead><tbody>
+      ${d.pleiotropy.map((v) => `<tr><td class="nw"><a href="#/snp/${esc(v.rsid)}">${esc(v.rsid)}</a></td><td class="nw">${v.gene ? `<i>${esc(v.gene)}</i>` : ''}</td>
+        <td class="n">${v.copies}</td><td class="n">${v.n}</td><td>${esc(v.cats.join(' · '))}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
+}
+
 // ---- chromosome painting ----------------------------------------------------------------
 const MACRO_COLOR = { EUR: 'var(--series-2)', AFR: 'var(--series-1)', EAS: 'var(--series-3)', CSA: 'var(--series-4)',
   AME: 'var(--series-5)', MENA: 'var(--series-6)', WAS: 'var(--series-7)', OCE: 'var(--series-8)' };
@@ -2118,6 +2160,7 @@ async function route() {
     else if (page === 'pgx') await viewPgx();
     else if (page === 'roh') await viewRoh();
     else if (page === 'painting') await viewPainting();
+    else if (page === 'synthesis') await viewSynthesis();
     else if (page === 'explore') await (parts[1] ? viewExploreTrait(parts[1]) : viewExplore(params));
     else if (page === 'genes') await viewGenes();
     else if (page === 'lineage') await viewLineage();
