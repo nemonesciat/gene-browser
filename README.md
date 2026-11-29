@@ -45,6 +45,15 @@ labels about how strong that science is.
   (lactose, alcohol, caffeine, folate), drug response (CYP2C19, CYP2C9, VKORC1, SLCO1B1), health
   predispositions (Factor V Leiden, HFE, APOE*), physical traits, fitness, senses and the popular
   "personality genes" (honestly graded as speculative).
+- **Visible traits**: the appearance-associated variants in your file and the published evidence
+  behind each one — eye and hair colour, skin tone, sun response and freckling, hair form, hair
+  loss and face shape. For every variant: which allele a study counted, what it was associated
+  with, the effect size, the p-value and a link to the paper, plus your own genotype and how
+  common that allele is across the 1000 Genomes reference populations. Twenty-four variants with a
+  worked-out mechanism (SLC24A5, SLC45A2, HERC2, OCA2, TYR, IRF4, KITLG, EDAR and the nine MC1R
+  positions) carry a written note on what the gene does. Nothing is combined into a prediction of
+  what you look like: a single composite number would hide both its uncertainty and the
+  overwhelmingly European cohorts it was fitted on, so the page shows the rows instead.
 - **Compare a relative**: load a second person's file to see whether you share DNA, how much,
   and which relationship fits. Kinship uses the KING-robust estimator, which needs no phasing
   and no allele frequencies; shared stretches are found from runs without opposite homozygotes,

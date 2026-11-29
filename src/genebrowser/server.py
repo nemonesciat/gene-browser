@@ -921,6 +921,11 @@ def make_handler(app: App, port_ref: list[int]):
                 if getattr(s, "_painting", None) is None:
                     s._painting = painting.paint(s.genome) or {}
                 return self._json(s._painting or None)
+            if path == "/api/appearance":
+                from . import appearance
+                if getattr(s, "_appearance", None) is None:
+                    s._appearance = appearance.report(s.genome, s.analysis.gwas)
+                return self._json(s._appearance)
             if path == "/api/quality":
                 from . import quality
                 if getattr(s, "_quality", None) is None:

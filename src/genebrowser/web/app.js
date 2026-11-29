@@ -168,7 +168,7 @@ applyTheme();
 // ---------------------------------------------------------------------------
 const NAV = [
   ['', 'Overview'],
-  'Your DNA', ['synthesis', 'What it adds up to'], ['traits', 'Traits'], ['explore', 'Trait explorer'], ['carrier', 'Carrier & risk'], ['blood', 'Blood types'], ['pgx', 'Drug genes'], ['roh', 'Homozygosity'], ['relatives', 'Compare a relative'], ['genes', 'Genes'], ['genome', 'Genome map'], ['snp', 'SNP lookup'], ['quality', 'File quality'],
+  'Your DNA', ['synthesis', 'What it adds up to'], ['traits', 'Traits'], ['appearance', 'Visible traits'], ['explore', 'Trait explorer'], ['carrier', 'Carrier & risk'], ['blood', 'Blood types'], ['pgx', 'Drug genes'], ['roh', 'Homozygosity'], ['relatives', 'Compare a relative'], ['genes', 'Genes'], ['genome', 'Genome map'], ['snp', 'SNP lookup'], ['quality', 'File quality'],
   'Story & world', ['story', 'Human story'], ['origins', 'Origins & world map'], ['painting', 'Chromosome painting'], ['ancient', 'Ancient ancestry'], ['anclin', 'Ancient relatives'], ['ancpeoples', 'Ancient peoples'], ['lineage', 'X, Y & mtDNA'],
   'Databases', ['clinvar', 'ClinVar'], ['gwas', 'GWAS associations'], ['pgs', 'Polygenic scores'], ['addtraits', 'Add traits'],
   null, ['glossary', 'Glossary'], ['about', 'About & data'],
@@ -230,7 +230,7 @@ function setupSearch() {
       .forEach((t) => items.push({ label: t.title, kind: 'Trait', href: `#/traits/${t.id}` }));
     state.genes.filter((g) => g.gene.toLowerCase().startsWith(ql)).slice(0, 6)
       .forEach((g) => items.push({ label: g.gene, kind: 'Gene', href: `#/gene/${encodeURIComponent(g.gene)}` }));
-    const PAGES = [['story', 'Human story', 'history lineage ancestors timeline'], ['origins', 'Origins & world map', 'map world origins neanderthal migration ancient'],
+    const PAGES = [['story', 'Human story', 'history lineage ancestors timeline'], ['appearance', 'Visible traits', 'eye hair skin colour color pigmentation freckles balding face appearance melanin tanning'], ['origins', 'Origins & world map', 'map world origins neanderthal migration ancient'],
       ['lineage', 'X, Y & mtDNA', 'haplogroup maternal paternal mitochondrial y chromosome'], ['carrier', 'Carrier & risk', 'carrier recessive risk odds'],
       ['explore', 'Trait explorer', 'explorer gwas traits'], ['addtraits', 'Add traits', 'add custom pgs polygenic pack'], ['pgs', 'Polygenic scores', 'pgs polygenic score'],
       ['genome', 'Genome map', 'chromosome karyogram map'], ['about', 'About & data', 'about data sources licence privacy'],
@@ -1785,6 +1785,134 @@ async function viewAncientGroup(label) {
   annotate(content());
 }
 
+// ---- visible traits: the evidence, not a verdict ----------------------------------------
+// The page deliberately stops short of predicting anyone's appearance. Every claim on it is
+// either a frequency (measured) or a row from the GWAS Catalog (published), and the reader
+// can follow each one to its paper.
+const APPEAR_GROUPS = [['EUR', 'Europe'], ['SAS', 'South Asia'], ['EAS', 'East Asia'],
+  ['AFR', 'Africa'], ['ADM', 'Americas']];
+
+function freqGrad(f) {
+  if (!f || !f.by_group) return '';
+  const cells = APPEAR_GROUPS.filter(([g]) => f.by_group[g] != null).map(([g, name]) => {
+    const v = f.by_group[g];
+    return `<span class="fg" data-tip="${esc(name)}: the ${esc(f.allele)} allele is at ${pct(v)} on average across the ${esc(g)} reference populations">
+      <span class="fgn">${esc(name)}</span><span class="minibar"><i style="width:${(v * 100).toFixed(1)}%"></i></span><span class="fgv">${pct(v, 0)}</span></span>`;
+  }).join('');
+  return `<div class="freqgrad">${cells}</div>`;
+}
+
+// In a table cell the five wrapped bars of freqGrad() are unreadable, so the regions where
+// the allele actually turns up are named instead, commonest first.
+function freqTop(f, n = 3) {
+  if (!f || !f.by_group) return '<span class="faint">–</span>';
+  const named = Object.fromEntries(APPEAR_GROUPS);
+  const seen = Object.entries(f.by_group).filter(([, v]) => v >= 0.01)
+    .sort((a, b) => b[1] - a[1]).slice(0, n);
+  if (!seen.length) return '<span class="faint">under 1% everywhere</span>';
+  return seen.map(([g, v]) => `${esc(named[g] || g)}&nbsp;${pct(v, 0)}`).join(' · ');
+}
+
+function appearNoteCard(a) {
+  const gt = a.typed ? `<span class="mono">${esc(a.genotype)}</span>` : '<span class="faint">not on this chip</span>';
+  const copies = a.typed && a.derived && /^[ACGT]+$/.test(a.genotype)
+    ? a.genotype.split('').filter((c) => c === a.derived).length : null;
+  return `<div class="vcard">
+    <div class="vhead">
+      <div><b>${esc(a.gene)}</b>${a.aka ? ` <span class="faint">${esc(a.aka)}</span>` : ''}
+        <a class="mono vrs" href="#/snp/${esc(a.rsid)}">${esc(a.rsid)}</a></div>
+      ${a.tier ? `<span class="tier inline" data-tip="Evidence grade ${esc(a.tier)}"><i style="background:${TIER_COLOR(a.tier)}">${esc(a.tier)}</i></span>` : ''}
+    </div>
+    <div class="vgt">In your file: ${gt}${copies != null
+      ? ` <span class="faint">— ${copies === 0 ? 'no copies' : copies === 1 ? 'one copy' : 'two copies'} of ${esc(a.derived)}, the derived allele</span>` : ''}</div>
+    <p class="vnote">${esc(a.note)}</p>
+    ${freqGrad(a.freq)}
+  </div>`;
+}
+
+function appearMc1r(m) {
+  const row = (r) => `<tr>
+    <td class="mono"><a href="#/snp/${esc(r.rsid)}">${esc(r.rsid)}</a></td>
+    <td>${esc(r.aka)}</td>
+    <td>${r.strength === 'strong' ? '<b>strong (R)</b>' : '<span class="faint">weak (r)</span>'}</td>
+    <td class="mono">${esc(r.genotype)}</td>
+    <td class="n">${r.copies == null ? '–' : r.copies}</td>
+    <td class="faint">${freqTop(r.freq)}</td></tr>`;
+  const total = m.strong_copies + m.weak_copies;
+  const summary = total === 0
+    ? `None of the nine MC1R variants below is present in your file — every one reads as the common allele.`
+    : `Your file carries ${m.strong_copies === 0 ? 'no' : m.strong_copies} strong-allele cop${m.strong_copies === 1 ? 'y' : 'ies'} and ${m.weak_copies === 0 ? 'no' : m.weak_copies} weak-allele cop${m.weak_copies === 1 ? 'y' : 'ies'} across the nine positions below.`;
+  return `<div class="panel">
+    <h2>MC1R, the red-hair gene</h2>
+    <p class="muted" style="margin-top:0">${esc(summary)}</p>
+    <p class="vnote">${esc(m.note)}</p>
+    <div class="tablewrap"><table><thead><tr><th>SNP</th><th>Change</th><th>Class</th>
+      <th>Your genotype</th><th class="n nw">Copies</th><th>Where the variant is found</th></tr></thead>
+      <tbody>${m.rows.map(row).join('')}</tbody></table></div>
+    ${m.untyped.length ? `<p class="faint" style="font-size:.82rem;margin:.5rem 0 0">Not typed in this file: ${m.untyped.map((u) => esc(u.aka)).join(', ')}.</p>` : ''}
+  </div>`;
+}
+
+function appearSection(s) {
+  const rows = s.variants.map((v) => {
+    const r = v.rows[0];
+    return `<tr>
+      <td class="mono"><a href="#/snp/${esc(v.rsid)}">${esc(v.rsid)}</a></td>
+      <td>${esc(v.gene || '–')}${v.aka ? ` <span class="faint">${esc(v.aka)}</span>` : ''}</td>
+      <td class="mono">${esc(v.genotype || '–')}</td>
+      <td class="n">${r.copies == null ? '–' : r.copies} <span class="faint">× ${esc(r.allele)}</span></td>
+      <td>${esc(r.reported || r.trait)}</td>
+      <td class="n nw">${r.effect == null ? '–' : fmtShort(r.effect)}</td>
+      <td class="n nw">${sci(r.p)}</td>
+      <td class="n">${v.studies}</td>
+      <td>${r.pubmed ? `<a href="https://pubmed.ncbi.nlm.nih.gov/${esc(r.pubmed)}/" target="_blank" rel="noreferrer">PubMed</a>` : ''}</td>
+    </tr>`;
+  }).join('');
+  return `<div class="panel">
+    <h2>${esc(s.name)}</h2>
+    <p class="muted" style="margin-top:0">${esc(s.blurb)}</p>
+    <p class="faint" style="font-size:.85rem">${fmt(s.total_variants)} variant${s.total_variants === 1 ? '' : 's'} in your file have a published association with ${s.traits.length === 1 ? 'this trait' : 'these traits'}${s.total_variants > s.variants.length ? `; the ${s.variants.length} with the most studies behind them are listed` : ''}. Catalogue trait name${s.traits.length === 1 ? '' : 's'}: ${s.traits.map((t) => `<a href="#/gwas/${encodeURIComponent(t)}">${esc(t)}</a>`).join(', ')}.</p>
+    <div class="tablewrap"><table><thead><tr><th>SNP</th><th>Gene</th><th>Your genotype</th>
+      <th class="n nw">Counted allele</th><th>Reported association</th><th class="n nw">Effect</th>
+      <th class="n nw">p</th><th class="n nw">Studies</th><th></th></tr></thead>
+      <tbody>${rows}</tbody></table></div>
+  </div>`;
+}
+
+async function viewAppearance() {
+  const d = await api('/api/appearance').catch(() => null);
+  if (!d) { content().innerHTML = '<div class="empty"><p>Visible traits could not be read.</p></div>'; return; }
+  const typed = d.annotated.filter((a) => a.typed).length;
+  content().innerHTML = `
+    <div class="pagehead"><div><h1>Visible traits</h1>
+      <div class="muted">What published studies report about the appearance-associated variants in your file: which allele each study counted, what it was associated with, how strong the association was, and in whom.</div></div></div>
+
+    <div class="notice" style="margin-bottom:1rem">
+      <b>This page reports evidence, not a verdict.</b>
+      An association is a statement about a group of people, not about you: it says that among the
+      thousands of people in a study, carriers of one allele differed on average from carriers of the
+      other. It does not say which side of that average any individual falls on. Most of these studies
+      were run in people of European ancestry, so an allele's listed effect may be weaker, absent or
+      simply unmeasured elsewhere. Gene Browser deliberately does not combine these rows into a single
+      prediction of what you look like — the number would hide both its own uncertainty and the
+      population it came from. The rows are more informative than the guess.
+    </div>
+
+    ${!d.gwas_installed ? installHint('The GWAS Catalog', 'genebrowser db fetch gwas', 'gwas') : ''}
+
+    <div class="panel">
+      <h2>The well-studied variants</h2>
+      <p class="muted" style="margin-top:0">${typed} of ${d.annotated.length} variants with a worked-out mechanism are typed in your file. For each one: what the gene does, what your file reads at that position, and how common the derived allele is in the 1000 Genomes reference populations.</p>
+      <div class="vcards">${d.annotated.map(appearNoteCard).join('')}</div>
+      <p class="faint" style="font-size:.8rem;margin:.6rem 0 0">Frequencies are the mean across the reference populations of each region (1000 Genomes phase 3 via Ensembl GRCh37). A region is omitted where the allele was not observed.</p>
+    </div>
+
+    ${appearMc1r(d.mc1r)}
+    ${d.sections.map(appearSection).join('')}
+    ${d.empty_sections.length ? `<p class="faint">No variant in your file has a published association with: ${d.empty_sections.map(esc).join(', ')}.</p>` : ''}
+    <p class="faint" style="font-size:.82rem">Associations come from the NHGRI-EBI GWAS Catalog; p-values and effect sizes are as the catalogue records them, and an effect size is only comparable within one study. Open any SNP for every association recorded against it.</p>`;
+}
+
 // ---- ancient ancestry -------------------------------------------------------------------
 const ANC_COLOR = { HG: 'var(--series-3)', ANF: 'var(--series-4)', STEPPE: 'var(--series-2)',
   EAS: 'var(--series-7)', AFR: 'var(--series-1)' };
@@ -3122,6 +3250,7 @@ async function route() {
     else if (page === 'pgx') await viewPgx();
     else if (page === 'roh') await viewRoh();
     else if (page === 'quality') await viewQuality();
+    else if (page === 'appearance') await viewAppearance();
     else if (page === 'painting') await viewPainting();
     else if (page === 'synthesis') await viewSynthesis();
     else if (page === 'blood') await viewBlood();

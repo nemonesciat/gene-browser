@@ -118,6 +118,17 @@ def test_story_endpoint(server):
     assert len(d["history"]["events"]) >= 15 and len(d["stories"]) >= 8
 
 
+def test_appearance_endpoint(server):
+    base, _ = server
+    call(base, "/api/load", data=demo.generate().encode(), headers={"X-Filename": "demo.txt"})
+    d = call(base, "/api/appearance")
+    assert {"sections", "annotated", "mc1r", "gwas_installed"} <= set(d)
+    # The curated notes do not need the GWAS Catalog, so they are present either way.
+    assert len(d["annotated"]) >= 10
+    assert d["mc1r"]["total"] == 9
+    assert any(a["rsid"] == "rs1426654" and a["note"] for a in d["annotated"])
+
+
 def test_ancestry_group_mapping():
     from genebrowser.server import _ancestry_group as g
     assert g("European") == "EUR" and g("East Asian") == "EAS" and g("South East Asian") == "EAS"

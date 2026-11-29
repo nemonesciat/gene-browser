@@ -473,3 +473,21 @@ svg .tl { font-size: 10px; fill: var(--text-secondary); }
 /* a group the glossary can explain, marked without a glyph the font may not have */
 .notedot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
   vertical-align: middle; margin-left: .35rem; opacity: .8; }
+
+/* ---- visible traits ---- */
+/* Wide tables scroll inside their panel instead of pushing the page sideways.
+   .tablewrap was already used in several pages before it had any styling. */
+.tablewrap { overflow-x: auto; }
+.vcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(26rem, 1fr)); gap: .8rem; }
+.vcard { background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: .8rem .95rem; }
+.vhead { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; }
+.vhead .vrs { margin-left: .5rem; font-size: .82rem; }
+.vgt { font-size: .88rem; margin-top: .35rem; }
+.vnote { font-size: .87rem; color: var(--text-secondary); line-height: 1.55; margin: .5rem 0 0; }
+.freqgrad { display: flex; flex-wrap: wrap; gap: .3rem 1rem; margin-top: .6rem; }
+.freqgrad .fg { display: inline-flex; align-items: center; gap: .35rem; font-size: .76rem;
+  color: var(--text-muted); white-space: nowrap; }
+.freqgrad .fgn { min-width: 5.2rem; }
+.freqgrad .minibar { width: 3.4rem; }
+.freqgrad .fgv { min-width: 2.2rem; text-align: right; font-variant-numeric: tabular-nums; }
