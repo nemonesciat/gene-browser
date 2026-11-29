@@ -168,7 +168,7 @@ applyTheme();
 // ---------------------------------------------------------------------------
 const NAV = [
   ['', 'Overview'],
-  'Your DNA', ['synthesis', 'What it adds up to'], ['traits', 'Traits'], ['explore', 'Trait explorer'], ['carrier', 'Carrier & risk'], ['pgx', 'Drug genes'], ['roh', 'Homozygosity'], ['genes', 'Genes'], ['genome', 'Genome map'], ['snp', 'SNP lookup'],
+  'Your DNA', ['synthesis', 'What it adds up to'], ['traits', 'Traits'], ['explore', 'Trait explorer'], ['carrier', 'Carrier & risk'], ['blood', 'Blood types'], ['pgx', 'Drug genes'], ['roh', 'Homozygosity'], ['genes', 'Genes'], ['genome', 'Genome map'], ['snp', 'SNP lookup'],
   'Story & world', ['story', 'Human story'], ['origins', 'Origins & world map'], ['painting', 'Chromosome painting'], ['lineage', 'X, Y & mtDNA'],
   'Databases', ['clinvar', 'ClinVar'], ['gwas', 'GWAS associations'], ['pgs', 'Polygenic scores'], ['addtraits', 'Add traits'],
   null, ['about', 'About & data'],
@@ -1359,6 +1359,35 @@ function selectionPanel(s) {
     <p class="faint" style="font-size:.8rem;margin-bottom:0">Field et al. 2016, Science 354:760; data CC0 (Dryad doi:10.5061/dryad.kd58f).</p></div>`;
 }
 
+// ---- blood types ------------------------------------------------------------------------
+// escape first, then turn the surviving **markers** into bold: never the other way round
+const mdBold = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+async function viewBlood() {
+  const d = await api('/api/bloodtypes');
+  const abo = d.systems.find((s) => s.system === 'ABO');
+  const card = (s) => `<div class="panel blood${s.result ? '' : ' unknown'}">
+    <div class="bh"><h2>${esc(s.name)}</h2>${s.result
+      ? `<span class="bres">${esc(s.result)}</span>${s.confidence && s.confidence !== 'high' ? `<span class="modetag">${esc(s.confidence)} confidence</span>` : ''}`
+      : '<span class="faint">not determined</span>'}</div>
+    ${s.markers.length ? `<table class="data bmark"><tbody>${s.markers.map((m) => `<tr>
+      <td class="mono nw"><a href="#/snp/${esc(m.rsid)}">${esc(m.rsid)}</a></td>
+      <td class="mono nw gt">${esc(m.genotype)}</td><td class="faint">${esc(m.reads)}</td></tr>`).join('')}</tbody></table>` : ''}
+    ${(s.notes || []).map((n) => `<p class="muted bn">${mdBold(n)}</p>`).join('')}
+    ${(s.caveats || []).length ? `<ul class="tight faint bcav">${s.caveats.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
+  </div>`;
+  content().innerHTML = `
+    <div class="pagehead"><div><h1>Blood types</h1>
+      <div class="muted">Blood group antigens read from the markers your chip carries — including the one everybody asks about, and why it isn't there.</div></div></div>
+    <div class="notice" style="margin-bottom:1rem"><b>Never use this for a transfusion, surgery or pregnancy care.</b>
+      Blood banks type blood serologically every single time, and they are right to. Predicting ABO from chip markers agrees with laboratory typing
+      about 97% of the time, and the 3% are real people. Subgroups such as A2, cis-AB and the O2 allele are invisible to these markers.</div>
+    ${abo && abo.result ? `<div class="bigresult"><span class="bg">${esc(abo.result)}</span>
+      <div><b>Your likely ABO group</b><div class="muted">Rh factor is a separate gene, and cannot be read from this file — see below.</div></div></div>` : ''}
+    <div class="bloodgrid">${d.systems.map(card).join('')}</div>
+    <p class="faint" style="font-size:.8rem;margin-top:1rem">Markers read on the ${esc(d.strand)} strand.
+      Mappings verified against Ensembl GRCh37, dbSNP, ClinVar and UniProt; ABO algorithm and accuracy from Opi et al. 2023 and Yamamoto 2021.</p>`;
+}
+
 // ---- what it adds up to -----------------------------------------------------------------
 const FLAG_DOT = (f) => `<span class="kind-dot" style="background:${f === 'notable' ? 'var(--serious)' : 'var(--text-muted)'}"></span>`;
 async function viewSynthesis() {
@@ -2161,6 +2190,7 @@ async function route() {
     else if (page === 'roh') await viewRoh();
     else if (page === 'painting') await viewPainting();
     else if (page === 'synthesis') await viewSynthesis();
+    else if (page === 'blood') await viewBlood();
     else if (page === 'explore') await (parts[1] ? viewExploreTrait(parts[1]) : viewExplore(params));
     else if (page === 'genes') await viewGenes();
     else if (page === 'lineage') await viewLineage();

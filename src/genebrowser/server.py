@@ -855,6 +855,11 @@ def make_handler(app: App, port_ref: list[int]):
                 return self._json(r) if r else self._error(404, "Trait not scored")
             if path == "/api/lineage":
                 return self._json(s.lineage())
+            if path == "/api/bloodtypes":
+                from . import bloodtypes
+                if getattr(s, "_blood", None) is None:
+                    s._blood = bloodtypes.report(s.genome)
+                return self._json(s._blood)
             if path == "/api/synthesis":
                 return self._json(s.synthesis_view())
             if path == "/api/painting":

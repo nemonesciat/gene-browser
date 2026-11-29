@@ -51,6 +51,10 @@ labels about how strong that science is.
   mode of inheritance (Human Phenotype Ontology): carrier, two copies, two variants in one gene,
   dominant, single-X, mitochondrial, with call checks and a plain explanation. Risk variants show
   relative odds for 0 / 1 / 2 copies from the median of published odds ratios.
+- **Blood types**: ABO group, plus Kell, Duffy, Colton, Rh E/e, secretor status and partial
+  Lewis, from markers verified against Ensembl, dbSNP, ClinVar and UniProt. Rh D is deliberately
+  **not** predicted: in most Rh-negative Europeans the whole RHD gene is deleted, and a chip
+  cannot see an absence. Never a substitute for laboratory typing.
 - **ClinVar**: variants in your file that NCBI's ClinVar lists as pathogenic, risk factors or
   drug-response markers, with review-star ratings and a prominent false-positive warning.
 - **GWAS Catalog**: thousands of genome-wide significant trait associations (chronotype,
