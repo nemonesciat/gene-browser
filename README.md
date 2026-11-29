@@ -53,6 +53,13 @@ labels about how strong that science is.
 - **Runs of homozygosity**: long stretches where both your copies are identical, drawn on every
   chromosome and grouped by length, with a plain explanation of what short and long runs mean.
   The page asks before showing results, since long runs can reveal that a person's parents are related.
+- **File quality**: six checks on the file itself before you read anything it says — coverage and
+  blank markers, call rate and heterozygosity chromosome by chromosome, long runs of consecutive
+  no-calls, the X/Y pattern, agreement of positions and alleles with an independent reference panel
+  (which catches a wrong genome build or a flipped strand), and your heterozygosity next to what
+  each reference region implies, since a value above all of them is the signature of two people's
+  DNA in one sample. Copy number needs probe intensities, which consumer files omit, so extra or
+  missing chromosomes can be hinted at here but never established.
 - **Carrier status & risk**: every pathogenic ClinVar match is interpreted through the condition's
   mode of inheritance (Human Phenotype Ontology): carrier, two copies, two variants in one gene,
   dominant, single-X, mitochondrial, with call checks and a plain explanation. Risk variants show

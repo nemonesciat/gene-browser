@@ -219,6 +219,14 @@ code.cmd { background: var(--surface-2); padding: .1rem .4rem; border-radius: 5p
   border-radius: 99px; padding: 0 .4rem; margin-left: .2rem; white-space: nowrap; }
 
 /* call-quality badges */
+.minibar { display: inline-block; width: 7rem; height: 8px; vertical-align: middle; background: var(--surface-2); border-radius: 4px; overflow: hidden; }
+.minibar i { display: block; height: 100%; border-radius: 4px; background: var(--series-1); }
+.qlevel { display: inline-flex; align-items: center; gap: .4rem; font-size: .85rem; white-space: nowrap;
+  border: 1px solid var(--line); border-radius: 99px; padding: .2rem .7rem; color: var(--text-secondary); font-weight: 500; }
+.qlevel i { width: .55rem; height: .55rem; border-radius: 99px; background: var(--series-3); }
+.q-watch i { background: var(--serious); }
+.q-problem i { background: var(--critical); }
+.q-watch, .q-problem { color: var(--text-primary); }
 .qc { display: inline-flex; align-items: center; gap: .3rem; font-size: .8rem; white-space: nowrap; color: var(--text-secondary); }
 .qc-probable_false_positive { color: var(--text-primary); font-weight: 600; }
 

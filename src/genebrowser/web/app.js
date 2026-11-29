@@ -168,7 +168,7 @@ applyTheme();
 // ---------------------------------------------------------------------------
 const NAV = [
   ['', 'Overview'],
-  'Your DNA', ['synthesis', 'What it adds up to'], ['traits', 'Traits'], ['explore', 'Trait explorer'], ['carrier', 'Carrier & risk'], ['blood', 'Blood types'], ['pgx', 'Drug genes'], ['roh', 'Homozygosity'], ['relatives', 'Compare a relative'], ['genes', 'Genes'], ['genome', 'Genome map'], ['snp', 'SNP lookup'],
+  'Your DNA', ['synthesis', 'What it adds up to'], ['traits', 'Traits'], ['explore', 'Trait explorer'], ['carrier', 'Carrier & risk'], ['blood', 'Blood types'], ['pgx', 'Drug genes'], ['roh', 'Homozygosity'], ['relatives', 'Compare a relative'], ['genes', 'Genes'], ['genome', 'Genome map'], ['snp', 'SNP lookup'], ['quality', 'File quality'],
   'Story & world', ['story', 'Human story'], ['origins', 'Origins & world map'], ['painting', 'Chromosome painting'], ['ancient', 'Ancient ancestry'], ['anclin', 'Ancient relatives'], ['lineage', 'X, Y & mtDNA'],
   'Databases', ['clinvar', 'ClinVar'], ['gwas', 'GWAS associations'], ['pgs', 'Polygenic scores'], ['addtraits', 'Add traits'],
   null, ['about', 'About & data'],
@@ -1695,6 +1695,115 @@ async function viewRoh() {
       Interpretation after Ceballos et al. 2018 (Nat Rev Genet) and McQuillan et al. 2008 (AJHG). Chips undercount short runs.</p>`;
 }
 
+// ---- file quality --------------------------------------------------------------------
+const QLEVEL = { ok: ['Clean', 'ok'], watch: ['Worth knowing', 'watch'], problem: ['Needs care', 'problem'] };
+const qpill = (lvl) => `<span class="qlevel q-${esc(lvl)}"><i></i>${esc((QLEVEL[lvl] || ['?'])[0])}</span>`;
+
+function qCoverage(c) {
+  return `<div class="tiles" style="margin-bottom:.8rem">
+      <div class="tile"><div class="k">Markers called</div><div class="v">${pct(c.call_rate, 1)}</div>
+        <div class="faint" style="font-size:.8rem">${fmt(c.called + c.indels)} of ${fmt(c.markers)}</div></div>
+      <div class="tile"><div class="k">Came back blank</div><div class="v">${fmt(c.blank)}</div>
+        <div class="faint" style="font-size:.8rem">no genotype reported</div></div>
+      <div class="tile"><div class="k">Without a position</div><div class="v">${fmt(c.unmapped)}</div>
+        <div class="faint" style="font-size:.8rem">not placed on a chromosome</div></div>
+      <div class="tile"><div class="k">Chip-internal IDs</div><div class="v">${fmt(c.internal_ids)}</div>
+        <div class="faint" style="font-size:.8rem">no public rsID, so nothing to look up</div></div>
+    </div>
+    <p class="muted" style="margin-bottom:0">${esc(c.note)}
+      ${c.duplicate_rows ? `The file lists ${fmt(c.duplicate_rows)} marker${c.duplicate_rows === 1 ? '' : 's'} more than once; the last row for each was kept.` : ''}</p>`;
+}
+
+function qChromosomes(c) {
+  const maxHet = Math.max(0.001, ...c.rows.map((r) => r.het_rate));
+  return `<p class="muted" style="margin-top:0">The middle chromosome calls ${pct(c.median_call_rate, 1)} of its markers, with
+      ${pct(c.median_het, 1)} of them showing two different letters. Each chromosome below is judged against those figures.</p>
+    <div class="tablewrap"><table><thead><tr><th>Chr</th><th class="n nw">Markers</th><th class="n nw">Called</th>
+      <th class="nw">Two letters differ</th><th>Notes</th></tr></thead><tbody>
+      ${c.rows.map((r) => `<tr><td class="mono nw">${esc(r.chrom === '0' ? '—' : r.chrom)}</td><td class="n">${fmt(r.markers)}</td>
+        <td class="n">${pct(r.call_rate, 1)}</td>
+        <td><span class="minibar"><i style="width:${(r.het_rate / maxHet) * 100}%"></i></span>
+          <span class="num faint" style="font-size:.8rem">${pct(r.het_rate, 1)}</span></td>
+        <td class="faint">${esc(r.flag || '')}</td></tr>`).join('')}
+    </tbody></table></div>
+    ${c.flags.length ? `<div class="notice" style="margin-top:.8rem">${c.flags.map((f) => `<div><b>Chromosome ${esc(f.chrom)} — ${esc(f.what)}.</b> ${esc(f.why)}</div>`).join('')}</div>`
+    : '<p class="muted" style="margin-bottom:0">No chromosome stands apart from the rest.</p>'}`;
+}
+
+function qGaps(c) {
+  if (!c.total) return `<p class="muted" style="margin:0">No stretch of ${c.threshold} or more markers in a row came back blank.</p>`;
+  return `<p class="muted" style="margin-top:0">${fmt(c.total)} stretch${c.total === 1 ? '' : 'es'} of at least ${c.threshold} consecutive blank markers.
+      Nearly always a patch of probes that failed on this chip; a segment missing from both copies of your DNA would look the same from genotypes alone.</p>
+    <div class="tablewrap"><table><thead><tr><th>Chr</th><th class="nw">From</th><th class="nw">To</th>
+      <th class="n nw">Markers</th><th class="n nw">Span</th></tr></thead><tbody>
+      ${c.gaps.map((r) => `<tr><td class="mono nw">${esc(r.chrom)}</td><td class="num nw">${fmtBp(r.start)}</td><td class="num nw">${fmtBp(r.end)}</td>
+        <td class="n">${fmt(r.markers)}</td><td class="n nw">${r.mb} Mb</td></tr>`).join('')}
+    </tbody></table></div>
+    ${c.total > c.gaps.length ? `<p class="faint" style="font-size:.8rem;margin-bottom:0">Longest ${c.gaps.length} of ${fmt(c.total)}.</p>` : ''}`;
+}
+
+function qSex(c) {
+  return `<div class="tiles" style="margin-bottom:.8rem">
+      <div class="tile"><div class="k">Reading</div><div class="v">${esc(c.verdict)}</div>
+        <div class="faint" style="font-size:.8rem">from the X and Y markers alone</div></div>
+      <div class="tile"><div class="k">X markers with two letters</div><div class="v">${pct(c.x_heterozygosity, 1)}</div>
+        <div class="faint" style="font-size:.8rem">of ${fmt(c.x_called)} called</div></div>
+      <div class="tile"><div class="k">Y markers called</div><div class="v">${pct(c.y_call_rate, 0)}</div>
+        <div class="faint" style="font-size:.8rem">${fmt(c.y_called)} of ${fmt(c.y_markers)}</div></div>
+    </div>
+    <p class="muted" style="margin-bottom:0">${esc(c.note)}</p>`;
+}
+
+function qReference(c) {
+  if (c.status !== 'ok') {
+    return `<p class="muted" style="margin:0">${c.status === 'no_panel'
+      ? 'This check needs the reference panel that ships with the origins feature.'
+      : `Only ${fmt(c.shared || 0)} markers in the file are also in the reference panel, too few to check against.`}</p>`;
+  }
+  return `<div class="tiles" style="margin-bottom:.8rem">
+      <div class="tile"><div class="k">Positions agree</div><div class="v">${pct(c.position_agreement, 2)}</div>
+        <div class="faint" style="font-size:.8rem">of ${fmt(c.shared)} shared markers</div></div>
+      <div class="tile"><div class="k">Alleles agree</div><div class="v">${pct(c.allele_agreement, 2)}</div>
+        <div class="faint" style="font-size:.8rem">letters are among the two known there</div></div>
+      <div class="tile"><div class="k">Match only when flipped</div><div class="v">${pct(c.flipped, 2)}</div>
+        <div class="faint" style="font-size:.8rem">a sign of the opposite strand</div></div>
+    </div>
+    <p class="muted" style="margin-bottom:0">${esc(c.note)}</p>`;
+}
+
+function qHeterozygosity(c) {
+  if (c.status !== 'ok') return `<p class="muted" style="margin:0">Your heterozygosity is ${pct(c.observed, 1)}. Comparing it with reference populations needs the origins panel.</p>`;
+  const rows = [['Your file', c.panel_observed, true], ...c.expected.map((e) => [e[0], e[1], false])];
+  const max = Math.max(...rows.map((r) => r[1]));
+  return `<p class="muted" style="margin-top:0">Measured on the ${fmt(c.markers)} reference markers your file called, so your value and the reference values are directly comparable.
+      Across the whole chip your figure is ${pct(c.observed, 1)}; it differs because these markers were picked to tell world regions apart rather than to represent the genome.
+      That choice also sets the order below, which is <b>not</b> a ranking of how diverse these populations are. What matters is where your own bar falls: a single person's value sits
+      among them, while two people's DNA mixed in one sample lands above every one.</p>
+    ${rows.map(([name, v, mine]) => `<div class="orow" style="grid-template-columns:14rem 1fr 4rem">
+      <span class="ol nw"${mine ? ' style="font-weight:600"' : ''}>${esc(name)}</span>
+      <span class="ob"><i style="width:${(v / max) * 100}%;background:${mine ? 'var(--series-2)' : 'var(--seq-3)'}"></i></span>
+      <span class="ov num nw">${pct(v, 1)}</span></div>`).join('')}
+    <p class="muted" style="margin-bottom:0">${esc(c.note)}</p>`;
+}
+
+const QBODY = { coverage: qCoverage, chromosomes: qChromosomes, gaps: qGaps, sex: qSex, reference: qReference, heterozygosity: qHeterozygosity };
+
+async function viewQuality() {
+  const d = await api('/api/quality');
+  content().innerHTML = `
+    <div class="pagehead"><div><h1>File quality</h1>
+      <div class="muted">Before reading what your DNA says, six checks on whether the file itself is sound.</div></div>
+      <div>${qpill(d.level)}</div></div>
+    <div class="panel" style="margin-bottom:1rem"><p style="margin:0">${esc(d.summary)}
+      <span class="faint">Read as ${esc(d.format)}, genome build ${esc(d.build)}.</span></p></div>
+    ${d.checks.map((c) => `<div class="panel" style="margin-bottom:1rem">
+      <h2 style="display:flex;align-items:center;gap:.6rem;justify-content:space-between">${esc(c.title)}${qpill(c.level)}</h2>
+      ${(QBODY[c.key] || (() => ''))(c)}</div>`).join('')}
+    <p class="faint" style="font-size:.8rem">None of this is a diagnosis. A genotyping file records which letters were read at each marker, not how many copies of a
+      chromosome you have — that needs the probe intensities, which consumer files do not include. Extra or missing chromosomes, mosaicism and a mixed sample can only
+      be hinted at here, never established. Reference positions and allele frequencies: Allen Ancient DNA Resource v66 (CC0).</p>`;
+}
+
 // ---- carrier status & risk ------------------------------------------------------------
 const MODE_LABEL = { recessive: 'Autosomal recessive', dominant: 'Autosomal dominant', x_recessive: 'X-linked recessive',
   x_linked: 'X-linked', x_dominant: 'X-linked dominant', mitochondrial: 'Mitochondrial', y_linked: 'Y-linked', unknown: 'Inheritance not recorded' };
@@ -2337,6 +2446,7 @@ async function route() {
     else if (page === 'carrier') await viewCarrier();
     else if (page === 'pgx') await viewPgx();
     else if (page === 'roh') await viewRoh();
+    else if (page === 'quality') await viewQuality();
     else if (page === 'painting') await viewPainting();
     else if (page === 'synthesis') await viewSynthesis();
     else if (page === 'blood') await viewBlood();
