@@ -66,6 +66,10 @@ labels about how strong that science is.
   the Caucasus, Central Asia and Oceania, which the 1000 Genomes reference set lacks. Each region
   carries a 90% range, and held-out reference people are used to measure how often the estimate
   lands in the right region (currently 78%).
+- **Chromosome painting**: each stretch of each chromosome labelled with the part of the world
+  it most resembles, with a confidence bar and unlabelled windows left grey. Deliberately coarse:
+  consumer files are unphased, so painting runs at continental scale (85% of labelled windows land
+  in the right one for held-out reference people).
 - **Genetic origins & world map**: a continental origins estimate and closest reference populations
   (supervised admixture against the 26 1000 Genomes populations, with bootstrap ranges and
   clearly stated gaps in the reference set); an interactive world map showing your reference
@@ -112,6 +116,9 @@ genebrowser serve --demo              # try it with synthetic (made-up) data
 ```
 
 Optional: download public databases (a one-off, a few hundred MB, stored in `~/.genebrowser`):
+
+On Windows you can skip the terminal entirely: double-click **start-gene-browser.cmd**, which
+sets up the environment on first run, then starts the app and opens your browser.
 
 ```bash
 genebrowser db fetch clinvar          # NCBI ClinVar (public domain)
@@ -184,7 +191,6 @@ licence). Importers for them may come later as opt-in plugins.
 
 ## Roadmap
 
-- Chromosome painting: which region each stretch of each chromosome most resembles
 - VCF input (whole-genome / exome files)
 - Imputation guide for better polygenic-score coverage
 - Opt-in importers for PharmGKB clinical annotations

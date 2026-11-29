@@ -169,7 +169,7 @@ applyTheme();
 const NAV = [
   ['', 'Overview'],
   'Your DNA', ['traits', 'Traits'], ['explore', 'Trait explorer'], ['carrier', 'Carrier & risk'], ['pgx', 'Drug genes'], ['roh', 'Homozygosity'], ['genes', 'Genes'], ['genome', 'Genome map'], ['snp', 'SNP lookup'],
-  'Story & world', ['story', 'Human story'], ['origins', 'Origins & world map'], ['lineage', 'X, Y & mtDNA'],
+  'Story & world', ['story', 'Human story'], ['origins', 'Origins & world map'], ['painting', 'Chromosome painting'], ['lineage', 'X, Y & mtDNA'],
   'Databases', ['clinvar', 'ClinVar'], ['gwas', 'GWAS associations'], ['pgs', 'Polygenic scores'], ['addtraits', 'Add traits'],
   null, ['about', 'About & data'],
 ];
@@ -873,8 +873,6 @@ function equalEarth(lon, lat) {
 }
 const ancState = { layer: 'origins', variant: null, mt: true, y: true, t: 600, story: null, ancient: false, langs: false, land: false };
 
-const MACRO_COLOR = { EUR: 'var(--series-2)', AFR: 'var(--series-1)', EAS: 'var(--series-3)', CSA: 'var(--series-4)',
-  AME: 'var(--series-5)', MENA: 'var(--series-6)', WAS: 'var(--series-7)', OCE: 'var(--series-8)' };
 function regionalPanel(r) {
   if (!r) return '';
   if (r.status !== 'ok') return `<div class="empty" style="margin-bottom:1rem">${r.status === 'too_few_markers'
@@ -1359,6 +1357,54 @@ function selectionPanel(s) {
       <td class="n">${Math.abs(x.sds).toFixed(1)}</td><td class="mono">${esc(x.rising)}</td><td class="n">${x.rising_freq != null ? pct(x.rising_freq, 0) : ''}</td>
       <td class="n">${x.copies}</td><td>${esc((x.traits || []).join('; '))}</td></tr>`).join('')}</tbody></table></div>
     <p class="faint" style="font-size:.8rem;margin-bottom:0">Field et al. 2016, Science 354:760; data CC0 (Dryad doi:10.5061/dryad.kd58f).</p></div>`;
+}
+
+// ---- chromosome painting ----------------------------------------------------------------
+const MACRO_COLOR = { EUR: 'var(--series-2)', AFR: 'var(--series-1)', EAS: 'var(--series-3)', CSA: 'var(--series-4)',
+  AME: 'var(--series-5)', MENA: 'var(--series-6)', WAS: 'var(--series-7)', OCE: 'var(--series-8)' };
+function paintKaryogram(d) {
+  const chroms = Object.keys(d.lengths);
+  const maxLen = Math.max(...Object.values(d.lengths));
+  const W = 1000, rowH = 15, lab = 30, H = chroms.length * rowH + 4;
+  const x = (bp) => lab + (bp / maxLen) * (W - lab - 6);
+  return `<svg viewBox="0 0 ${W} ${H}" class="karyo" role="img" aria-label="Each chromosome painted by the region it most resembles">
+    ${chroms.map((ch, i) => {
+      const y = i * rowH + 4;
+      const segs = d.segments.filter((s) => s.chrom === ch).map((s) => {
+        const w = Math.max(2, x(s.end) - x(s.start));
+        const fill = s.region ? MACRO_COLOR[s.region] : 'var(--grid)';
+        const tip = `<b>Chromosome ${ch}</b>${(s.start / 1e6).toFixed(0)}–${(s.end / 1e6).toFixed(0)} Mb · ${s.markers} markers<br>${
+          s.region ? `${esc(d.macro_names[s.region])} · ${Math.round(s.confidence * 100)}% confident` : `Not confident enough to label (best guess ${esc(d.macro_names[s.runner_up] || '')})`}`;
+        return `<rect x="${x(s.start).toFixed(1)}" y="${y}" width="${w.toFixed(1)}" height="9" rx="1.5" fill="${fill}" data-tip="${esc(tip)}"></rect>`;
+      }).join('');
+      return `<text x="${lab - 8}" y="${y + 8}" text-anchor="end" class="axis">${ch}</text>
+        <rect x="${lab}" y="${y + 2}" width="${(x(d.lengths[ch]) - lab).toFixed(1)}" height="5" rx="2" fill="var(--grid)"></rect>${segs}`;
+    }).join('')}</svg>`;
+}
+async function viewPainting() {
+  const d = await api('/api/painting');
+  if (!d) { content().innerHTML = '<div class="empty">The regional reference panel is not installed in this build.</div>'; return; }
+  const shares = Object.entries(d.share);
+  const v = d.validation;
+  content().innerHTML = `
+    <div class="pagehead"><div><h1>Chromosome painting</h1>
+      <div class="muted">Each stretch of each chromosome, labelled with the part of the world it most resembles.</div></div></div>
+    <div class="notice" style="margin-bottom:1rem"><b>Read this as a broad sketch, not a map of your ancestors.</b>
+      Your file doesn't say which copy of each chromosome came from which parent, so every stretch gets one label for both copies.
+      Regions inside one continent are far too similar to tell apart stretch by stretch, so painting works at the level of continents and
+      large world regions only${v ? `. On reference people held out of the panel, ${Math.round(v.macro_correct * 100)}% of labelled windows land in the right one,
+      and ${Math.round(v.unlabelled * 100)}% are left unlabelled` : ''}.</div>
+    ${shares.length ? `<div class="panel"><h2>Share of labelled stretches</h2>
+      ${legend(shares.map(([m, s]) => ({ label: d.macro_names[m], color: MACRO_COLOR[m], value: pct(s, 0) })))}
+      ${segBar(shares.map(([m, s]) => ({ label: d.macro_names[m], value: s, color: MACRO_COLOR[m] })), 30)}</div>` : ''}
+    <div class="panel" style="margin-top:1rem"><h2>Your chromosomes</h2>
+      <div class="chart">${paintKaryogram(d)}</div>
+      <div class="legend faint">${shares.map(([m]) => `<span class="nw"><i style="background:${MACRO_COLOR[m]}"></i>${esc(d.macro_names[m])}</span>`).join('')}
+        <span class="nw"><i style="background:var(--grid)"></i>not confident</span>
+        <span>Hover a stretch for its position and confidence.</span></div>
+      <p class="faint" style="font-size:.8rem;margin-bottom:0">${fmt(d.segments.length)} windows of ${d.window} markers across ${fmt(d.markers)} markers your chip shares with the panel.
+        A window is labelled only when one region reaches ${Math.round(d.min_confidence * 100)}% probability; ${fmt(d.unlabelled)} did not.
+        Gaps are centromeres and regions the panel doesn't cover.</p></div>`;
 }
 
 // ---- runs of homozygosity ---------------------------------------------------------------
@@ -2071,6 +2117,7 @@ async function route() {
     else if (page === 'carrier') await viewCarrier();
     else if (page === 'pgx') await viewPgx();
     else if (page === 'roh') await viewRoh();
+    else if (page === 'painting') await viewPainting();
     else if (page === 'explore') await (parts[1] ? viewExploreTrait(parts[1]) : viewExplore(params));
     else if (page === 'genes') await viewGenes();
     else if (page === 'lineage') await viewLineage();

@@ -810,6 +810,11 @@ def make_handler(app: App, port_ref: list[int]):
                 return self._json(r) if r else self._error(404, "Trait not scored")
             if path == "/api/lineage":
                 return self._json(s.lineage())
+            if path == "/api/painting":
+                from . import painting
+                if getattr(s, "_painting", None) is None:
+                    s._painting = painting.paint(s.genome) or {}
+                return self._json(s._painting or None)
             if path == "/api/roh":
                 from . import roh
                 if getattr(s, "_roh", None) is None:

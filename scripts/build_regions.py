@@ -42,7 +42,8 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 from build_ancestry_panel import fetch_batch
 
-from genebrowser.regions import REGIONS
+from genebrowser.painting import MIN_MARKERS, MIN_POST, WINDOW
+from genebrowser.regions import MACRO_NAMES, REGIONS
 
 CACHE = ROOT / ".proxy_cache" / "aadr"
 FILES = {"geno": 13994808, "snp": 13994527, "ind": 13994526, "anno": 13994528}
@@ -56,9 +57,9 @@ HEADER = 48
 BAD_NAME = ("WGA", "QCremove", "Dup", "Relative", "Ignore")
 HET_TOL = 0.022
 CAP = 60
-PER_REGION = 1500
+PER_REGION = 6000   # dense enough for per-chromosome painting, not just a global estimate
 HOLDOUT = 2
-THIN_BP = 10_000
+THIN_BP = 5_000
 PAL = {("A", "T"), ("T", "A"), ("C", "G"), ("G", "C")}
 # The AADR genotypes count one of the two alleles in its SNP file, but which one is not
 # consistent, so the letters alone cannot be matched to a consumer file (checked: correlation
@@ -256,7 +257,7 @@ def main() -> None:
     ids = [snp[i][0] for i in kept]
     batches = [ids[i:i + 200] for i in range(0, len(ids), 200)]
     ens: dict[str, dict] = {}
-    with ThreadPoolExecutor(max_workers=4) as pool_ex:
+    with ThreadPoolExecutor(max_workers=10) as pool_ex:
         for n, data in enumerate(pool_ex.map(fetch_batch, batches), 1):
             ens.update(data)
             if n % 20 == 0:
@@ -330,6 +331,49 @@ def main() -> None:
         if vals:
             per_region[code] = {"own": round(float(np.mean(vals)), 2), "top_correct": bool(all(hits))}
 
+    # ---- how well would painting label a held-out person's windows? ----
+    macro_of = {c: REGIONS[c][1] for c in codes}
+    macros = [m for m in MACRO_NAMES if any(macro_of[c] == m for c in codes)]
+    fmac = np.zeros((len(kept), len(macros)))
+    for mi, m in enumerate(macros):
+        cols = [j for j, c in enumerate(codes) if macro_of[c] == m]
+        w = np.array([sizes[codes[j]] for j in cols], float)
+        fmac[:, mi] = (oriented[:, cols] * (w / w.sum())).sum(axis=1)
+    fmac = np.clip(fmac, 0.002, 0.998)
+    chrom_of = np.array([snp[i][1] for i in kept])
+    pos_of = np.array([int(snp[i][3]) for i in kept])
+    autosomes = [c for c in sorted(set(chrom_of), key=lambda x: int(x) if x.isdigit() else 99) if c.isdigit()]
+    hit = miss = blank = 0
+    for code in codes:
+        for i in hold[code]:
+            g_all = geno(i)[kept].astype(float)
+            g_all = np.where((g_all != 3) & flip_kept, 2 - g_all, g_all)
+            seen = (g_all != 3) & (rng.random(len(kept)) < 0.25)  # a consumer chip's share
+            for ch in autosomes:
+                sel = np.where((chrom_of == ch) & seen)[0]
+                sel = sel[np.argsort(pos_of[sel])]
+                for s in range(0, len(sel), WINDOW):
+                    win = sel[s:s + WINDOW]
+                    if len(win) < MIN_MARKERS:
+                        continue
+                    g = g_all[win][:, None]
+                    f = fmac[win]
+                    ll = np.where(g == 2, 2 * np.log(f), np.where(g == 0, 2 * np.log(1 - f),
+                                                                  np.log(2 * f * (1 - f)))).sum(axis=0)
+                    post = np.exp(ll - ll.max())
+                    post /= post.sum()
+                    k = int(np.argmax(post))
+                    if post[k] < MIN_POST:
+                        blank += 1
+                    elif macros[k] == macro_of[code]:
+                        hit += 1
+                    else:
+                        miss += 1
+    windows = hit + miss + blank
+    paint_acc = hit / (hit + miss) if hit + miss else 0.0
+    print(f"painting: {windows} held-out windows, {paint_acc:.0%} of labelled windows correct, "
+          f"{blank / windows if windows else 0:.0%} left unlabelled", flush=True)
+
     q8 = np.round(oriented * 250).astype(np.uint8)
     out = {
         "_meta": {"source": "AADR v66 HO, present-day samples (doi:10.7910/DVN/FFIDCW, CC0)",
@@ -339,7 +383,9 @@ def main() -> None:
         "sizes": sizes,
         "validation": {"mean_own_share": round(own, 3), "top_correct": round(top_ok, 3),
                        "macro_correct": round(macro_ok, 3), "held_out": len(report),
-                       "snp_fraction": 0.25, "per_region": per_region},
+                       "snp_fraction": 0.25, "per_region": per_region,
+                       "painting": {"macro_correct": round(paint_acc, 3), "windows": windows,
+                                    "unlabelled": round(blank / windows, 3) if windows else 0.0}},
         "snps": [[snp[i][0], snp[i][1], int(snp[i][3]), snp[i][4], snp[i][5], 1.0] for i in kept],
         "freq": base64.b64encode(q8.tobytes()).decode(),
     }
