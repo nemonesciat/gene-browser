@@ -491,3 +491,7 @@ svg .tl { font-size: 10px; fill: var(--text-secondary); }
 .freqgrad .fgn { min-width: 5.2rem; }
 .freqgrad .minibar { width: 3.4rem; }
 .freqgrad .fgv { min-width: 2.2rem; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* skin colour: published coefficients beside your own genotype */
+table.data td.up { color: var(--series-2); }
+table.data td.down { color: var(--series-1); }

@@ -54,6 +54,23 @@ labels about how strong that science is.
   positions) carry a written note on what the gene does. Nothing is combined into a prediction of
   what you look like: a single composite number would hide both its uncertainty and the
   overwhelmingly European cohorts it was fitted on, so the page shows the rows instead.
+  The same page carries the **skin colour coefficients** from Walsh et al. 2017 (Human Genetics
+  136:847, open access, CC BY), which selected 36 variants and published what each contributes to
+  each of five skin colour categories. For every variant you get the allele the study counted, your
+  genotype, how many copies you carry, how many an average person carries across the 26 1000
+  Genomes reference populations, and the published coefficient and p-value per category. They are
+  not added up, and that is a finding rather than a caution. The table reports five separate
+  "category versus the rest" fits, included so a reader can see which variant matters where; the
+  model the paper deploys is multinomial and these are not its coefficients, which is why no
+  intercepts appear beside them. Summing them is not a rougher version of that model but a
+  different and unsound calculation - do it and rs1426654, the strongest known skin pigmentation
+  variant, pushes a genome toward the darkest category precisely because it carries none of the
+  dark-associated allele. Twelve of the 180 coefficients are degenerate besides (11.8 to 23.2 at
+  p > 0.99, the runaway fit of an allele absent from a category in training) and are marked rather
+  than shown as findings. `scripts/build_skin_model.py` transcribes the table and resolves every
+  allele against the alleles actually segregating in 1000 Genomes, failing the build rather than
+  shipping a strand flip; it corrects fifteen, and all 36 then agree with the counting in the
+  authors' own converter for consumer array files.
 - **Compare a relative**: load a second person's file to see whether you share DNA, how much,
   and which relationship fits. Kinship uses the KING-robust estimator, which needs no phasing
   and no allele frequencies; shared stretches are found from runs without opposite homozygotes,

@@ -1882,6 +1882,7 @@ function appearSection(s) {
 async function viewAppearance() {
   const d = await api('/api/appearance').catch(() => null);
   if (!d) { content().innerHTML = '<div class="empty"><p>Visible traits could not be read.</p></div>'; return; }
+  const sk = await api('/api/skin').catch(() => null);
   const typed = d.annotated.filter((a) => a.typed).length;
   content().innerHTML = `
     <div class="pagehead"><div><h1>Visible traits</h1>
@@ -1898,6 +1899,7 @@ async function viewAppearance() {
       population it came from. The rows are more informative than the guess.
     </div>
 
+
     ${!d.gwas_installed ? installHint('The GWAS Catalog', 'genebrowser db fetch gwas', 'gwas') : ''}
 
     <div class="panel">
@@ -1908,9 +1910,65 @@ async function viewAppearance() {
     </div>
 
     ${appearMc1r(d.mc1r)}
+    ${skinPanel(sk)}
     ${d.sections.map(appearSection).join('')}
     ${d.empty_sections.length ? `<p class="faint">No variant in your file has a published association with: ${d.empty_sections.map(esc).join(', ')}.</p>` : ''}
     <p class="faint" style="font-size:.82rem">Associations come from the NHGRI-EBI GWAS Catalog; p-values and effect sizes are as the catalogue records them, and an effect size is only comparable within one study. Open any SNP for every association recorded against it.</p>`;
+}
+
+// ---- skin colour: the published coefficients, not a score ------------------------------
+function skinBeta(w) {
+  if (w.unstable) return '<td class="n faint" title="Degenerate fit, not interpretable">n/a</td>';
+  const v = `${w.beta > 0 ? '+' : ''}${w.beta.toFixed(2)}`;
+  return `<td class="n ${w.significant ? (w.beta > 0 ? 'up' : 'down') : 'faint'}">${v}</td>`;
+}
+
+function skinRow(v, cats) {
+  return `<tr>
+    <td><a class="rs" data-href="#/snp/${esc(v.rsid)}">${esc(v.rsid)}</a></td>
+    <td class="faint">${esc(v.gene)}</td>
+    <td><code>${esc(v.allele)}</code></td>
+    <td><code>${v.genotype ? esc(v.genotype) : '--'}</code></td>
+    <td class="n">${v.copies === null ? '·' : v.copies}</td>
+    <td class="n faint">${v.mean_dosage.toFixed(2)}</td>
+    ${cats.map((c) => skinBeta(v.weights[c.id])).join('')}</tr>`;
+}
+
+function skinPanel(s) {
+  if (!s || !s.installed) return '';
+  const cats = s.categories;
+  const typed = s.variants.filter((v) => v.typed);
+  return `<div class="panel">
+    <h2>Skin colour: the published coefficients</h2>
+    <p class="muted" style="margin-top:0">Walsh et al. 2017 selected 36 variants for skin colour
+    prediction and published what each one contributes to each of five categories. ${s.typed} of
+    ${s.total} are typed in your file. Below is your genotype at each, beside the published numbers.</p>
+    <div class="notice" style="margin:.4rem 0 1rem">
+      <b>These are not added up, and deliberately so.</b> The numbers below come from five separate
+      fits, each asking "this category versus all the others", and they are reported in the paper to
+      show which variant matters where — they are not the coefficients of the model it deploys, which
+      is why no intercepts are published alongside them. Summing them is not a rougher version of that
+      model but a different and unsound calculation: do it and rs1426654, the strongest skin
+      pigmentation variant known, ends up pushing a genome toward the darkest category precisely
+      because it carries none of the dark-associated allele. So this page shows the evidence and
+      leaves the arithmetic undone. Nothing here states what colour your skin is.
+    </div>
+    <div class="tablewrap"><table class="data">
+      <thead><tr><th>Variant</th><th>Gene</th><th>Counted</th><th>You</th><th class="n">Copies</th>
+        <th class="n">Avg</th>${cats.map((c) => `<th class="n">${esc(c.name)}</th>`).join('')}</tr></thead>
+      <tbody>${typed.map((v) => skinRow(v, cats)).join('')}</tbody></table></div>
+    <p class="faint" style="font-size:.8rem;margin:.6rem 0 0">
+      <b>Counted</b> is the allele the study measured, on the forward strand; <b>Copies</b> is how many
+      you carry of it and <b>Avg</b> how many an average person carries across the 26 1000 Genomes
+      reference populations, so you can see whether you are unusual at that position. A coefficient is
+      shown in colour where p&nbsp;&lt;&nbsp;0.05. <b>n/a</b> marks a degenerate fit: twelve of the
+      paper's 180 coefficients run from 11.8 to 23.2 at p&nbsp;&gt;&nbsp;0.99, which is what a logistic
+      regression does when an allele is absent from a category in the training data, and they carry no
+      information.
+      ${s.untyped.length ? `${s.untyped.length} of the 36 are not typed in your file: ${s.untyped.map(esc).join(', ')}.` : ''}
+      Source: ${esc(s.source.source)}, doi:${esc(s.source.doi)}, ${esc(s.source.licence)}.
+    </p>
+  </div>`;
 }
 
 // ---- ancient ancestry -------------------------------------------------------------------

@@ -1,0 +1,1503 @@
+{
+ "_meta": {
+  "built": "2026-11-29",
+  "doi": "10.1007/s00439-017-1808-5",
+  "licence": "CC BY",
+  "note": "Beta coefficients only; the paper does not publish the model intercepts, so these weights cannot yield probabilities.",
+  "source": "Walsh et al. 2017, Human Genetics 136:847-863, Table 2",
+  "unstable_weights": 12,
+  "variants": 36
+ },
+ "categories": [
+  "very_pale",
+  "pale",
+  "intermediate",
+  "dark",
+  "black"
+ ],
+ "category_names": {
+  "black": "Dark to black",
+  "dark": "Dark",
+  "intermediate": "Intermediate",
+  "pale": "Pale",
+  "very_pale": "Very pale"
+ },
+ "variants": {
+  "rs1042602": {
+   "allele": "A",
+   "alleles": [
+    "A",
+    "C"
+   ],
+   "consequence": "missense",
+   "gene": "TYR",
+   "mean_dosage": 0.24447,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "T",
+   "rank": 12,
+   "weights": {
+    "black": {
+     "beta": 1.3,
+     "p": 0.0915205,
+     "unstable": false
+    },
+    "dark": {
+     "beta": -0.229,
+     "p": 0.5263,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": 0.0025,
+     "p": 0.9796564,
+     "unstable": false
+    },
+    "pale": {
+     "beta": -0.017,
+     "p": 0.862792,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": -0.26,
+     "p": 0.1929436,
+     "unstable": false
+    }
+   }
+  },
+  "rs10756819": {
+   "allele": "G",
+   "alleles": [
+    "A",
+    "G"
+   ],
+   "consequence": "intronic",
+   "gene": "BNC2",
+   "mean_dosage": 1.09615,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "G",
+   "rank": 36,
+   "weights": {
+    "black": {
+     "beta": -0.789,
+     "p": 0.1844509,
+     "unstable": false
+    },
+    "dark": {
+     "beta": 0.0741,
+     "p": 0.784686,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": 0.0885,
+     "p": 0.3303634,
+     "unstable": false
+    },
+    "pale": {
+     "beta": -0.0526,
+     "p": 0.565598,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": 0.317,
+     "p": 0.0850126,
+     "unstable": false
+    }
+   }
+  },
+  "rs1110400": {
+   "allele": "C",
+   "alleles": [
+    "C",
+    "T"
+   ],
+   "consequence": "missense",
+   "gene": "MC1R",
+   "mean_dosage": 0.00608,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "C",
+   "rank": 18,
+   "weights": {
+    "black": {
+     "beta": 13.2,
+     "p": 0.9981779,
+     "unstable": true
+    },
+    "dark": {
+     "beta": 17.1,
+     "p": 0.998621,
+     "unstable": true
+    },
+    "intermediate": {
+     "beta": 0.983,
+     "p": 0.0349447,
+     "unstable": false
+    },
+    "pale": {
+     "beta": -0.973,
+     "p": 0.021921,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": 0.528,
+     "p": 0.5208184,
+     "unstable": false
+    }
+   }
+  },
+  "rs1126809": {
+   "allele": "A",
+   "alleles": [
+    "A",
+    "G"
+   ],
+   "consequence": "missense",
+   "gene": "TYR",
+   "mean_dosage": 0.16195,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "A",
+   "rank": 19,
+   "weights": {
+    "black": {
+     "beta": -1.06,
+     "p": 0.3860315,
+     "unstable": false
+    },
+    "dark": {
+     "beta": 0.0351,
+     "p": 0.94582,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": 0.0375,
+     "p": 0.8266796,
+     "unstable": false
+    },
+    "pale": {
+     "beta": 0.171,
+     "p": 0.323763,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": -1.09,
+     "p": 0.0009996,
+     "unstable": false
+    }
+   }
+  },
+  "rs1129038": {
+   "allele": "C",
+   "alleles": [
+    "C",
+    "T"
+   ],
+   "consequence": "UTR",
+   "gene": "HERC2",
+   "mean_dosage": 1.64422,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "G",
+   "rank": 17,
+   "weights": {
+    "black": {
+     "beta": 1.38,
+     "p": 0.285247,
+     "unstable": false
+    },
+    "dark": {
+     "beta": -1.33,
+     "p": 0.010994,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": -0.367,
+     "p": 0.0784101,
+     "unstable": false
+    },
+    "pale": {
+     "beta": 0.537,
+     "p": 0.017675,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": -0.0222,
+     "p": 0.9665727,
+     "unstable": false
+    }
+   }
+  },
+  "rs11547464": {
+   "allele": "A",
+   "alleles": [
+    "A",
+    "G"
+   ],
+   "consequence": "missense",
+   "gene": "MC1R",
+   "mean_dosage": 0.00548,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "A",
+   "rank": 9,
+   "weights": {
+    "black": {
+     "beta": -1.26,
+     "p": 0.6761456,
+     "unstable": false
+    },
+    "dark": {
+     "beta": 19.2,
+     "p": 0.998487,
+     "unstable": true
+    },
+    "intermediate": {
+     "beta": -0.113,
+     "p": 0.7867291,
+     "unstable": false
+    },
+    "pale": {
+     "beta": 0.261,
+     "p": 0.543709,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": -1.01,
+     "p": 0.1458374,
+     "unstable": false
+    }
+   }
+  },
+  "rs12203592": {
+   "allele": "T",
+   "alleles": [
+    "C",
+    "T"
+   ],
+   "consequence": "intronic",
+   "gene": "IRF4",
+   "mean_dosage": 0.07552,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "T",
+   "rank": 2,
+   "weights": {
+    "black": {
+     "beta": 1.35,
+     "p": 0.3978746,
+     "unstable": false
+    },
+    "dark": {
+     "beta": 0.992,
+     "p": 0.1763,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": 0.599,
+     "p": 7.14e-07,
+     "unstable": false
+    },
+    "pale": {
+     "beta": -0.216,
+     "p": 0.0474,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": -0.751,
+     "p": 1.58e-05,
+     "unstable": false
+    }
+   }
+  },
+  "rs12441727": {
+   "allele": "A",
+   "alleles": [
+    "A",
+    "G"
+   ],
+   "consequence": "intronic",
+   "gene": "OCA2",
+   "mean_dosage": 0.27845,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "A",
+   "rank": 25,
+   "weights": {
+    "black": {
+     "beta": -0.174,
+     "p": 0.8160609,
+     "unstable": false
+    },
+    "dark": {
+     "beta": -0.81,
+     "p": 0.036732,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": -0.0881,
+     "p": 0.5922469,
+     "unstable": false
+    },
+    "pale": {
+     "beta": 0.335,
+     "p": 0.061498,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": -0.515,
+     "p": 0.1294029,
+     "unstable": false
+    }
+   }
+  },
+  "rs12821256": {
+   "allele": "C",
+   "alleles": [
+    "C",
+    "T"
+   ],
+   "consequence": "intergenic",
+   "gene": "KITLG",
+   "mean_dosage": 0.06338,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "G",
+   "rank": 33,
+   "weights": {
+    "black": {
+     "beta": 2.36,
+     "p": 0.2742918,
+     "unstable": false
+    },
+    "dark": {
+     "beta": -0.519,
+     "p": 0.394784,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": 0.238,
+     "p": 0.1394087,
+     "unstable": false
+    },
+    "pale": {
+     "beta": -0.289,
+     "p": 0.066387,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": 0.0169,
+     "p": 0.955171,
+     "unstable": false
+    }
+   }
+  },
+  "rs12896399": {
+   "allele": "T",
+   "alleles": [
+    "G",
+    "T"
+   ],
+   "consequence": "intergenic",
+   "gene": "SLC24A4",
+   "mean_dosage": 0.51636,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "T",
+   "rank": 29,
+   "weights": {
+    "black": {
+     "beta": -0.0266,
+     "p": 0.9688827,
+     "unstable": false
+    },
+    "dark": {
+     "beta": 0.272,
+     "p": 0.40895,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": 0.0794,
+     "p": 0.4051686,
+     "unstable": false
+    },
+    "pale": {
+     "beta": -0.0805,
+     "p": 0.397458,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": -0.0927,
+     "p": 0.6156681,
+     "unstable": false
+    }
+   }
+  },
+  "rs12913832": {
+   "allele": "A",
+   "alleles": [
+    "A",
+    "G"
+   ],
+   "consequence": "intronic",
+   "gene": "HERC2",
+   "mean_dosage": 1.6435,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "A",
+   "rank": 20,
+   "weights": {
+    "black": {
+     "beta": -1.35,
+     "p": 0.28026,
+     "unstable": false
+    },
+    "dark": {
+     "beta": -0.0363,
+     "p": 0.940461,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": -0.0145,
+     "p": 0.9403802,
+     "unstable": false
+    },
+    "pale": {
+     "beta": -0.0713,
+     "p": 0.731546,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": 0.55,
+     "p": 0.2901178,
+     "unstable": false
+    }
+   }
+  },
+  "rs1393350": {
+   "allele": "A",
+   "alleles": [
+    "A",
+    "G"
+   ],
+   "consequence": "intronic",
+   "gene": "TYR",
+   "mean_dosage": 0.15802,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "T",
+   "rank": 21,
+   "weights": {
+    "black": {
+     "beta": 1.99,
+     "p": 0.1174444,
+     "unstable": false
+    },
+    "dark": {
+     "beta": -0.746,
+     "p": 0.089607,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": 0.237,
+     "p": 0.1099633,
+     "unstable": false
+    },
+    "pale": {
+     "beta": -0.276,
+     "p": 0.059699,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": 0.139,
+     "p": 0.6145368,
+     "unstable": false
+    }
+   }
+  },
+  "rs1426654": {
+   "allele": "G",
+   "alleles": [
+    "A",
+    "G"
+   ],
+   "consequence": "missense",
+   "gene": "SLC24A5",
+   "mean_dosage": 1.13043,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "G",
+   "rank": 1,
+   "weights": {
+    "black": {
+     "beta": -2.36,
+     "p": 0.0004942,
+     "unstable": false
+    },
+    "dark": {
+     "beta": 0.377,
+     "p": 0.319734,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": 1.2,
+     "p": 2.77e-05,
+     "unstable": false
+    },
+    "pale": {
+     "beta": 17.7,
+     "p": 0.993404,
+     "unstable": true
+    },
+    "very_pale": {
+     "beta": 15.5,
+     "p": 0.9942928,
+     "unstable": true
+    }
+   }
+  },
+  "rs1470608": {
+   "allele": "T",
+   "alleles": [
+    "G",
+    "T"
+   ],
+   "consequence": "intronic",
+   "gene": "OCA2",
+   "mean_dosage": 1.16784,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "T",
+   "rank": 31,
+   "weights": {
+    "black": {
+     "beta": -0.699,
+     "p": 0.3548479,
+     "unstable": false
+    },
+    "dark": {
+     "beta": 0.861,
+     "p": 0.042551,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": 0.275,
+     "p": 0.1103997,
+     "unstable": false
+    },
+    "pale": {
+     "beta": -0.248,
+     "p": 0.177785,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": 0.009,
+     "p": 0.9797841,
+     "unstable": false
+    }
+   }
+  },
+  "rs1545397": {
+   "allele": "T",
+   "alleles": [
+    "A",
+    "T"
+   ],
+   "consequence": "intronic",
+   "gene": "OCA2",
+   "mean_dosage": 0.52239,
+   "palindromic": true,
+   "populations": 26,
+   "published_allele": "T",
+   "rank": 34,
+   "weights": {
+    "black": {
+     "beta": 0.0282,
+     "p": 0.9732721,
+     "unstable": false
+    },
+    "dark": {
+     "beta": -0.132,
+     "p": 0.743928,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": -0.122,
+     "p": 0.4187563,
+     "unstable": false
+    },
+    "pale": {
+     "beta": 0.107,
+     "p": 0.502868,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": -0.185,
+     "p": 0.5744969,
+     "unstable": false
+    }
+   }
+  },
+  "rs1667394": {
+   "allele": "C",
+   "alleles": [
+    "C",
+    "T"
+   ],
+   "consequence": "intronic",
+   "gene": "HERC2",
+   "mean_dosage": 1.23512,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "C",
+   "rank": 6,
+   "weights": {
+    "black": {
+     "beta": 0.157,
+     "p": 0.868159,
+     "unstable": false
+    },
+    "dark": {
+     "beta": -0.373,
+     "p": 0.439589,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": -0.712,
+     "p": 6.69e-06,
+     "unstable": false
+    },
+    "pale": {
+     "beta": 0.789,
+     "p": 1.51e-06,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": 0.234,
+     "p": 0.511466,
+     "unstable": false
+    }
+   }
+  },
+  "rs16891982": {
+   "allele": "C",
+   "alleles": [
+    "C",
+    "G"
+   ],
+   "consequence": "missense",
+   "gene": "SLC45A2",
+   "mean_dosage": 1.45033,
+   "palindromic": true,
+   "populations": 26,
+   "published_allele": "C",
+   "rank": 5,
+   "weights": {
+    "black": {
+     "beta": -0.987,
+     "p": 0.2208321,
+     "unstable": false
+    },
+    "dark": {
+     "beta": -0.596,
+     "p": 0.167571,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": 0.0497,
+     "p": 0.8310418,
+     "unstable": false
+    },
+    "pale": {
+     "beta": 0.693,
+     "p": 0.022566,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": 0.0622,
+     "p": 0.9162894,
+     "unstable": false
+    }
+   }
+  },
+  "rs17128291": {
+   "allele": "G",
+   "alleles": [
+    "A",
+    "G"
+   ],
+   "consequence": "intronic",
+   "gene": "SLC24A4",
+   "mean_dosage": 0.16591,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "C",
+   "rank": 28,
+   "weights": {
+    "black": {
+     "beta": 2.42,
+     "p": 0.1352896,
+     "unstable": false
+    },
+    "dark": {
+     "beta": 0.152,
+     "p": 0.755635,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": 0.03,
+     "p": 0.7983005,
+     "unstable": false
+    },
+    "pale": {
+     "beta": 0.00118,
+     "p": 0.99181,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": -0.319,
+     "p": 0.1218117,
+     "unstable": false
+    }
+   }
+  },
+  "rs1800407": {
+   "allele": "T",
+   "alleles": [
+    "C",
+    "T"
+   ],
+   "consequence": "missense",
+   "gene": "OCA2",
+   "mean_dosage": 0.04974,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "A",
+   "rank": 8,
+   "weights": {
+    "black": {
+     "beta": 0.147,
+     "p": 0.9215988,
+     "unstable": false
+    },
+    "dark": {
+     "beta": 1.44,
+     "p": 0.058356,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": 0.416,
+     "p": 0.0317966,
+     "unstable": false
+    },
+    "pale": {
+     "beta": -0.437,
+     "p": 0.023029,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": -0.506,
+     "p": 0.1424749,
+     "unstable": false
+    }
+   }
+  },
+  "rs1800414": {
+   "allele": "C",
+   "alleles": [
+    "C",
+    "T"
+   ],
+   "consequence": "missense",
+   "gene": "OCA2",
+   "mean_dosage": 0.23151,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "C",
+   "rank": 4,
+   "weights": {
+    "black": {
+     "beta": 23.2,
+     "p": 0.9965547,
+     "unstable": true
+    },
+    "dark": {
+     "beta": 0.0653,
+     "p": 0.940198,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": -0.705,
+     "p": 0.0816092,
+     "unstable": false
+    },
+    "pale": {
+     "beta": 0.31,
+     "p": 0.509712,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": -0.97,
+     "p": 0.0585353,
+     "unstable": false
+    }
+   }
+  },
+  "rs1805006": {
+   "allele": "A",
+   "alleles": [
+    "A",
+    "C"
+   ],
+   "consequence": "missense",
+   "gene": "MC1R",
+   "mean_dosage": 0.00518,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "A",
+   "rank": 13,
+   "weights": {
+    "black": {
+     "beta": 11.8,
+     "p": 0.9987211,
+     "unstable": true
+    },
+    "dark": {
+     "beta": 16.8,
+     "p": 0.998875,
+     "unstable": true
+    },
+    "intermediate": {
+     "beta": 1.54,
+     "p": 0.043044,
+     "unstable": false
+    },
+    "pale": {
+     "beta": -0.539,
+     "p": 0.265437,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": -1.07,
+     "p": 0.0761868,
+     "unstable": false
+    }
+   }
+  },
+  "rs1805007": {
+   "allele": "T",
+   "alleles": [
+    "C",
+    "T"
+   ],
+   "consequence": "missense",
+   "gene": "MC1R",
+   "mean_dosage": 0.03709,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "T",
+   "rank": 3,
+   "weights": {
+    "black": {
+     "beta": 3.38,
+     "p": 0.0676266,
+     "unstable": false
+    },
+    "dark": {
+     "beta": -0.00943,
+     "p": 0.988182,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": 0.747,
+     "p": 0.0005226,
+     "unstable": false
+    },
+    "pale": {
+     "beta": -0.171,
+     "p": 0.381957,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": -1.35,
+     "p": 4.51e-05,
+     "unstable": false
+    }
+   }
+  },
+  "rs1805008": {
+   "allele": "T",
+   "alleles": [
+    "C",
+    "T"
+   ],
+   "consequence": "missense",
+   "gene": "MC1R",
+   "mean_dosage": 0.02948,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "T",
+   "rank": 7,
+   "weights": {
+    "black": {
+     "beta": 14.6,
+     "p": 0.994609,
+     "unstable": true
+    },
+    "dark": {
+     "beta": 17.8,
+     "p": 0.996328,
+     "unstable": true
+    },
+    "intermediate": {
+     "beta": 0.5,
+     "p": 0.0089664,
+     "unstable": false
+    },
+    "pale": {
+     "beta": -0.576,
+     "p": 0.002058,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": -0.413,
+     "p": 0.2408292,
+     "unstable": false
+    }
+   }
+  },
+  "rs2228479": {
+   "allele": "A",
+   "alleles": [
+    "A",
+    "G"
+   ],
+   "consequence": "missense",
+   "gene": "MC1R",
+   "mean_dosage": 0.1562,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "A",
+   "rank": 11,
+   "weights": {
+    "black": {
+     "beta": -0.725,
+     "p": 0.5266929,
+     "unstable": false
+    },
+    "dark": {
+     "beta": 0.663,
+     "p": 0.286954,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": 0.232,
+     "p": 0.1706836,
+     "unstable": false
+    },
+    "pale": {
+     "beta": -0.193,
+     "p": 0.247803,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": -0.492,
+     "p": 0.1144651,
+     "unstable": false
+    }
+   }
+  },
+  "rs2238289": {
+   "allele": "G",
+   "alleles": [
+    "A",
+    "G"
+   ],
+   "consequence": "intronic",
+   "gene": "HERC2",
+   "mean_dosage": 0.98691,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "C",
+   "rank": 15,
+   "weights": {
+    "black": {
+     "beta": -0.617,
+     "p": 0.5492788,
+     "unstable": false
+    },
+    "dark": {
+     "beta": -0.365,
+     "p": 0.453662,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": 0.548,
+     "p": 0.0137588,
+     "unstable": false
+    },
+    "pale": {
+     "beta": -0.619,
+     "p": 0.01014,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": -0.302,
+     "p": 0.5552944,
+     "unstable": false
+    }
+   }
+  },
+  "rs2378249": {
+   "allele": "G",
+   "alleles": [
+    "A",
+    "G"
+   ],
+   "consequence": "intronic",
+   "gene": "PIGU",
+   "mean_dosage": 0.36339,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "C",
+   "rank": 23,
+   "weights": {
+    "black": {
+     "beta": 0.127,
+     "p": 0.839637,
+     "unstable": false
+    },
+    "dark": {
+     "beta": -0.0354,
+     "p": 0.922082,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": 0.0967,
+     "p": 0.4565752,
+     "unstable": false
+    },
+    "pale": {
+     "beta": 0.0401,
+     "p": 0.760401,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": -0.234,
+     "p": 0.3312696,
+     "unstable": false
+    }
+   }
+  },
+  "rs2402130": {
+   "allele": "G",
+   "alleles": [
+    "A",
+    "G"
+   ],
+   "consequence": "intronic",
+   "gene": "SLC24A4",
+   "mean_dosage": 0.53976,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "G",
+   "rank": 27,
+   "weights": {
+    "black": {
+     "beta": -0.5,
+     "p": 0.4372495,
+     "unstable": false
+    },
+    "dark": {
+     "beta": 0.393,
+     "p": 0.260224,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": -0.0601,
+     "p": 0.608181,
+     "unstable": false
+    },
+    "pale": {
+     "beta": 0.127,
+     "p": 0.280665,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": 0.0652,
+     "p": 0.7651712,
+     "unstable": false
+    }
+   }
+  },
+  "rs28777": {
+   "allele": "C",
+   "alleles": [
+    "A",
+    "C"
+   ],
+   "consequence": "intronic",
+   "gene": "SLC45A2",
+   "mean_dosage": 1.24491,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "C",
+   "rank": 24,
+   "weights": {
+    "black": {
+     "beta": 0.248,
+     "p": 0.7438982,
+     "unstable": false
+    },
+    "dark": {
+     "beta": -1.32,
+     "p": 0.001628,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": 0.215,
+     "p": 0.3840998,
+     "unstable": false
+    },
+    "pale": {
+     "beta": 0.48,
+     "p": 0.15932,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": -0.351,
+     "p": 0.5680952,
+     "unstable": false
+    }
+   }
+  },
+  "rs3114908": {
+   "allele": "T",
+   "alleles": [
+    "C",
+    "T"
+   ],
+   "consequence": "intronic",
+   "gene": "ANKRD11",
+   "mean_dosage": 0.62836,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "A",
+   "rank": 35,
+   "weights": {
+    "black": {
+     "beta": 0.199,
+     "p": 0.7600475,
+     "unstable": false
+    },
+    "dark": {
+     "beta": -0.57,
+     "p": 0.06615,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": 0.109,
+     "p": 0.2902776,
+     "unstable": false
+    },
+    "pale": {
+     "beta": -0.041,
+     "p": 0.689547,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": -0.0648,
+     "p": 0.7409674,
+     "unstable": false
+    }
+   }
+  },
+  "rs3212355": {
+   "allele": "T",
+   "alleles": [
+    "C",
+    "T"
+   ],
+   "consequence": "UTR",
+   "gene": "MC1R",
+   "mean_dosage": 0.05761,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "A",
+   "rank": 22,
+   "weights": {
+    "black": {
+     "beta": 0.269,
+     "p": 0.8913592,
+     "unstable": false
+    },
+    "dark": {
+     "beta": -1.34,
+     "p": 0.063992,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": -0.235,
+     "p": 0.6234064,
+     "unstable": false
+    },
+    "pale": {
+     "beta": 0.389,
+     "p": 0.478824,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": 17.1,
+     "p": 0.998324,
+     "unstable": true
+    }
+   }
+  },
+  "rs6059655": {
+   "allele": "A",
+   "alleles": [
+    "A",
+    "G"
+   ],
+   "consequence": "intronic",
+   "gene": "RALY",
+   "mean_dosage": 0.02535,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "A",
+   "rank": 14,
+   "weights": {
+    "black": {
+     "beta": 1.9,
+     "p": 0.6150876,
+     "unstable": false
+    },
+    "dark": {
+     "beta": 18.0,
+     "p": 0.996243,
+     "unstable": true
+    },
+    "intermediate": {
+     "beta": 0.29,
+     "p": 0.1350065,
+     "unstable": false
+    },
+    "pale": {
+     "beta": -0.102,
+     "p": 0.570206,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": -0.56,
+     "p": 0.0544301,
+     "unstable": false
+    }
+   }
+  },
+  "rs6119471": {
+   "allele": "G",
+   "alleles": [
+    "C",
+    "G"
+   ],
+   "consequence": "intronic",
+   "gene": "ASIP",
+   "mean_dosage": 0.38547,
+   "palindromic": true,
+   "populations": 26,
+   "published_allele": "C",
+   "rank": 26,
+   "weights": {
+    "black": {
+     "beta": -0.75,
+     "p": 0.373023,
+     "unstable": false
+    },
+    "dark": {
+     "beta": 0.807,
+     "p": 0.078096,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": 0.989,
+     "p": 0.0180537,
+     "unstable": false
+    },
+    "pale": {
+     "beta": 1.09,
+     "p": 0.13888,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": -0.453,
+     "p": 0.6352219,
+     "unstable": false
+    }
+   }
+  },
+  "rs6497292": {
+   "allele": "G",
+   "alleles": [
+    "A",
+    "G"
+   ],
+   "consequence": "intronic",
+   "gene": "HERC2",
+   "mean_dosage": 0.64882,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "C",
+   "rank": 30,
+   "weights": {
+    "black": {
+     "beta": -0.674,
+     "p": 0.3594738,
+     "unstable": false
+    },
+    "dark": {
+     "beta": 0.749,
+     "p": 0.097886,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": -0.195,
+     "p": 0.3963796,
+     "unstable": false
+    },
+    "pale": {
+     "beta": 0.169,
+     "p": 0.511455,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": 0.3,
+     "p": 0.585069,
+     "unstable": false
+    }
+   }
+  },
+  "rs683": {
+   "allele": "C",
+   "alleles": [
+    "A",
+    "C"
+   ],
+   "consequence": "intronic",
+   "gene": "TYRP1",
+   "mean_dosage": 1.49213,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "G",
+   "rank": 32,
+   "weights": {
+    "black": {
+     "beta": -0.0245,
+     "p": 0.9725941,
+     "unstable": false
+    },
+    "dark": {
+     "beta": -0.401,
+     "p": 0.204862,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": 0.0817,
+     "p": 0.3761086,
+     "unstable": false
+    },
+    "pale": {
+     "beta": 0.0305,
+     "p": 0.738261,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": -0.0623,
+     "p": 0.7246088,
+     "unstable": false
+    }
+   }
+  },
+  "rs8051733": {
+   "allele": "G",
+   "alleles": [
+    "A",
+    "G"
+   ],
+   "consequence": "intronic",
+   "gene": "DEF8",
+   "mean_dosage": 0.55486,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "C",
+   "rank": 16,
+   "weights": {
+    "black": {
+     "beta": -0.759,
+     "p": 0.2163218,
+     "unstable": false
+    },
+    "dark": {
+     "beta": -0.0109,
+     "p": 0.973421,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": 0.317,
+     "p": 0.0062002,
+     "unstable": false
+    },
+    "pale": {
+     "beta": -0.275,
+     "p": 0.019515,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": -0.0514,
+     "p": 0.8332057,
+     "unstable": false
+    }
+   }
+  },
+  "rs885479": {
+   "allele": "A",
+   "alleles": [
+    "A",
+    "G"
+   ],
+   "consequence": "missense",
+   "gene": "MC1R",
+   "mean_dosage": 0.38753,
+   "palindromic": false,
+   "populations": 26,
+   "published_allele": "T",
+   "rank": 10,
+   "weights": {
+    "black": {
+     "beta": 0.0636,
+     "p": 0.9574336,
+     "unstable": false
+    },
+    "dark": {
+     "beta": -0.308,
+     "p": 0.56802,
+     "unstable": false
+    },
+    "intermediate": {
+     "beta": -0.14,
+     "p": 0.5139418,
+     "unstable": false
+    },
+    "pale": {
+     "beta": -0.19,
+     "p": 0.413344,
+     "unstable": false
+    },
+    "very_pale": {
+     "beta": -0.267,
+     "p": 0.5489678,
+     "unstable": false
+    }
+   }
+  }
+ }
+}

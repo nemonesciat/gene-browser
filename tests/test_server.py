@@ -129,6 +129,19 @@ def test_appearance_endpoint(server):
     assert any(a["rsid"] == "rs1426654" and a["note"] for a in d["annotated"])
 
 
+def test_skin_endpoint(server):
+    base, _ = server
+    call(base, "/api/load", data=demo.generate().encode(), headers={"X-Filename": "demo.txt"})
+    d = call(base, "/api/skin")
+    assert {"categories", "variants", "untyped", "typed"} <= set(d)
+    assert d["installed"] is True and d["total"] == 36
+    assert [c["id"] for c in d["categories"]] == ["very_pale", "pale", "intermediate",
+                                                  "dark", "black"]
+    # Neither a probability nor a composite score is ever served from this endpoint.
+    assert not any(k in d for k in ("score", "scores", "prediction", "probability"))
+    assert all(set(c) == {"id", "name"} for c in d["categories"])
+
+
 def test_ancestry_group_mapping():
     from genebrowser.server import _ancestry_group as g
     assert g("European") == "EUR" and g("East Asian") == "EAS" and g("South East Asian") == "EAS"
