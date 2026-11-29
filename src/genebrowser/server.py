@@ -706,6 +706,10 @@ class App:
         self.session: Session | None = None
         self.lock = threading.Lock()
         self.installer = installer.Installer()
+        self.app_mode = False      # packaged program: no console, so the page can quit it
+        self.loading: str | None = None
+        self.load_error = ""
+        self.stop = None
 
     def load(self, data: bytes, name: str, include_sensitive: bool = False) -> Session:
         genome = load_genome_bytes(data, name)
@@ -798,7 +802,9 @@ def make_handler(app: App, port_ref: list[int]):
                     con.close()
                 return self._json({"loaded": s is not None, "name": s.name if s else None,
                                    "version": __version__, "sources": srcs,
-                                   "db_path": str(store.db_path())})
+                                   "db_path": str(store.db_path()),
+                                   "loading": app.loading, "load_error": app.load_error,
+                                   "app_mode": app.app_mode})
             if path == "/api/sources":
                 return self._json(app.installer.state())
             if path == "/api/traits/catalog":
@@ -1027,6 +1033,13 @@ def make_handler(app: App, port_ref: list[int]):
                     with app.lock:
                         s.rescore_pgs()
                     return self._json({"ok": True, "id": pid})
+                if path == "/api/quit":
+                    if not app.app_mode or app.stop is None:
+                        return self._error(403, "This copy runs from a terminal; stop it there.")
+                    with app.lock:
+                        app.session = None     # the genome goes before the process does
+                    app.stop()
+                    return self._json({"ok": True})
                 if path == "/api/unload":
                     with app.lock:
                         app.session = None
@@ -1144,17 +1157,40 @@ def _json_default(o):
 
 
 def serve(port: int = 8765, open_browser: bool = True, initial: tuple[bytes, str] | None = None,
-          demo: bool = False) -> None:
+          demo: bool = False, app_mode: bool = False) -> None:
+    """Run the local server until it is stopped.
+
+    The port is opened before the file is read, so the page can appear at once and say what
+    it is doing, rather than leaving a double-clicked program with nothing on screen for half
+    a minute. ``app_mode`` is for the packaged program, which has no console window: the page
+    then offers a way to quit, since there is no window to close.
+    """
     app = App()
-    if initial:
-        app.load(*initial)
-    elif demo:
-        from . import demo as demo_mod
-        app.load(demo_mod.generate().encode(), "Synthetic demo genome")
+    app.app_mode = app_mode
     port_ref = [port]
     httpd = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app, port_ref))
     port_ref[0] = httpd.server_address[1]
+    app.stop = lambda: threading.Thread(target=httpd.shutdown, daemon=True).start()
     url = f"http://127.0.0.1:{port_ref[0]}/"
+
+    if initial or demo:
+        name = initial[1] if initial else "Synthetic demo genome"
+        app.loading = name
+
+        def read_it() -> None:
+            try:
+                if initial:
+                    app.load(*initial)
+                else:
+                    from . import demo as demo_mod
+                    app.load(demo_mod.generate().encode(), name)
+            except Exception as e:  # noqa: BLE001 - shown on the page, not as a traceback
+                app.load_error = str(e)
+            finally:
+                app.loading = None
+
+        threading.Thread(target=read_it, daemon=True).start()
+
     print(f"Gene Browser running at {url}  (local only; Ctrl+C to stop)")
     if open_browser:
         threading.Timer(0.6, webbrowser.open, args=(url,)).start()

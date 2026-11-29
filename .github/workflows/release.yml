@@ -1,0 +1,66 @@
+name: Release
+
+# Builds the standalone program for each system and attaches it to the release.
+# PyInstaller packs the Python it is run with, so each one has to be built on its own system.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:        # lets a build be tried without cutting a release
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, artifact: gene-browser-windows.exe, built: dist/gene-browser.exe }
+          - { os: macos-latest, artifact: gene-browser-macos, built: dist/gene-browser }
+          - { os: ubuntu-latest, artifact: gene-browser-linux, built: dist/gene-browser }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev,package]"
+      - run: pytest -q
+      - run: python scripts/build_exe.py
+      - name: Check the built program runs
+        run: ${{ matrix.built }} --version
+      - name: Name it after the system it was built on
+        shell: bash
+        run: mv "${{ matrix.built }}" "dist/${{ matrix.artifact }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/${{ matrix.artifact }}
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+          body: |
+            Download the file for your system, then open it. Nothing else to install.
+
+            - **Windows** — `gene-browser-windows.exe`. SmartScreen will warn that the
+              publisher is unknown, because the program is not code-signed: choose
+              *More info* → *Run anyway*, or build it yourself from source.
+            - **macOS** — `gene-browser-macos`. Not notarised either; run
+              `chmod +x gene-browser-macos && xattr -d com.apple.quarantine gene-browser-macos`
+              first.
+            - **Linux** — `gene-browser-linux`, after `chmod +x`.
+
+            Your DNA file is read on your own computer and never uploaded. The public
+            databases (ClinVar, the GWAS Catalog and the rest) are downloaded from inside
+            the app, when you ask for them.

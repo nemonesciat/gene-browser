@@ -175,7 +175,7 @@ const NAV = [
 ];
 
 function renderShell() {
-  const s = state.summary;
+  const s = { ...state.summary, app_mode: state.status && state.status.app_mode };
   const badge = { carrier: s.carrier_count, explore: s.explore_count, traits: s.trait_counts.called, genes: s.gene_count, clinvar: s.clinvar_count, gwas: s.gwas_count, pgs: s.pgs_count };
   $('#app').innerHTML = `
   <div class="shell">
@@ -193,6 +193,7 @@ function renderShell() {
         <a class="btn" href="/api/report.html" data-tip="Download a single offline HTML report">Export report</a>
         <button class="btn" data-action="theme" data-tip="Theme: system / light / dark">Theme</button>
         <button class="btn" data-action="close-file">Close file</button>
+        ${s.app_mode ? '<button class="btn" data-action="quit" data-tip="Stop the program">Quit</button>' : ''}
       </div>
       <div class="content" id="content"></div>
     </div>
@@ -2588,6 +2589,7 @@ document.addEventListener('click', (e) => {
     else if (act === 'theme') cycleTheme();
     else if (act === 'close-file') closeFile();
     else if (act === 'install') startInstall(a.dataset.source);
+    else if (act === 'quit') quitApp();
     else if (act === 'install-dismiss') { install.finished = null; renderInstall(); }
     return;
   }
@@ -2599,9 +2601,32 @@ document.addEventListener('click', (e) => {
 let resizeT;
 window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (!/chromosome/.test(location.hash)) route(); }, 250); });
 
+// The packaged program has no console window, so quitting happens here.
+async function quitApp() {
+  if (!confirm('Stop Gene Browser? Your genome is only held in memory and will be forgotten.')) return;
+  try { await api('/api/quit', { method: 'POST' }); } catch (_) { /* the server went away mid-reply */ }
+  document.title = 'Gene Browser — stopped';
+  $('#app').innerHTML = `<div class="welcome"><div class="brand" style="padding:0 0 1rem">${ICON.logo} Gene Browser</div>
+    <h1>Stopped</h1><p class="muted">Your genome was only ever held in memory, and is now gone.
+    You can close this tab. Open the program again whenever you like — nothing was saved.</p></div>`;
+}
+
+// A file named on the command line is read after the port opens, so the page can show this
+// instead of a double-clicked program sitting with nothing on screen.
+function renderLoading(name) {
+  $('#app').innerHTML = `<div class="welcome"><div class="brand" style="padding:0 0 1rem">${ICON.logo} Gene Browser</div>
+    <h1>Reading your file</h1><p class="muted">${esc(name)} — this takes a few seconds for a chip with hundreds of thousands of markers.</p>
+    <div class="spinner"></div></div>`;
+}
+
 async function boot() {
   state.status = await api('/api/status');
-  if (!state.status.loaded) { renderWelcome(); return; }
+  while (state.status.loading) {
+    renderLoading(state.status.loading);
+    await new Promise((r) => setTimeout(r, 700));
+    state.status = await api('/api/status');
+  }
+  if (!state.status.loaded) { renderWelcome(state.status.load_error || undefined); return; }
   await ensure('summary');
   renderShell();
   route();

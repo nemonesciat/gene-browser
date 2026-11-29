@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import sys
 from pathlib import Path
 
@@ -20,6 +21,11 @@ DISCLAIMER = ("Gene Browser is for curiosity and education only. It is not medic
 @click.version_option(__version__, prog_name="genebrowser")
 def main() -> None:
     """Explore your own consumer DNA raw data, locally and privately."""
+    # The Windows console defaults to a legacy code page, which cannot print the characters
+    # trait names use (−, ×, ’) and would end the command with an encoding error.
+    for stream in (sys.stdout, sys.stderr):
+        with contextlib.suppress(Exception):
+            stream.reconfigure(encoding="utf-8", errors="replace")
 
 
 def _load(path: Path):
@@ -78,13 +84,16 @@ def info(raw_file):
 @click.option("--port", default=8765, show_default=True, help="Local port (0 = pick a free one).")
 @click.option("--no-browser", is_flag=True, help="Don't open a browser window automatically.")
 @click.option("--demo", is_flag=True, help="Start with a synthetic (made-up) genome loaded.")
-def serve(raw_file, port, no_browser, demo):
+@click.option("--app-mode", is_flag=True, hidden=True,
+              help="Used by the packaged program, which has no console: lets the page quit it.")
+def serve(raw_file, port, no_browser, demo, app_mode):
     """Open the interactive Gene Browser app in your web browser (local only)."""
     from .server import serve as run_server
     click.secho(DISCLAIMER, fg="yellow", err=True)
     initial = (raw_file.read_bytes(), raw_file.name) if raw_file else None
     try:
-        run_server(port=port, open_browser=not no_browser, initial=initial, demo=demo)
+        run_server(port=port, open_browser=not no_browser, initial=initial, demo=demo,
+                   app_mode=app_mode)
     except UnsupportedFormatError as e:
         raise click.ClickException(str(e)) from e
     except OSError as e:

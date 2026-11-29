@@ -27,6 +27,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6"]
+package = ["pyinstaller>=6.6"]
 
 [project.scripts]
 genebrowser = "genebrowser.cli:main"

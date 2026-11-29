@@ -127,7 +127,23 @@ labels about how strong that science is.
 - The only network traffic is downloading **public** reference databases when you ask for them.
 - The report and app load no external scripts, fonts or trackers.
 
-## Quick start
+## Download and run
+
+The simplest way: get the file for your system from the
+[latest release](https://github.com/nemonesciat/gene-browser/releases/latest) and open it.
+No Python, no terminal, no installer — one file that opens the app in your browser, with a
+**Quit** button in the app itself. Your DNA file never leaves the computer, and the public
+databases are downloaded from inside the app when you ask for them.
+
+It is not code-signed, so Windows SmartScreen will say the publisher is unknown (*More info*
+→ *Run anyway*) and macOS will need
+`chmod +x gene-browser-macos && xattr -d com.apple.quarantine gene-browser-macos`. Building
+it yourself is the alternative: `pip install -e ".[package]"` then `python scripts/build_exe.py`.
+
+You can also drop a DNA file onto the program's icon to open it straight away, or pass any
+ordinary command: `gene-browser analyze my-dna.zip`.
+
+## From source
 
 Requires Python 3.10+.
 
