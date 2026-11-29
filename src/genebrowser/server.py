@@ -28,6 +28,7 @@ from . import (
     curated,
     gwas_scores,
     history,
+    installer,
     lineage,
     lineage_ages,
     lineage_geo,
@@ -704,6 +705,7 @@ class App:
     def __init__(self):
         self.session: Session | None = None
         self.lock = threading.Lock()
+        self.installer = installer.Installer()
 
     def load(self, data: bytes, name: str, include_sensitive: bool = False) -> Session:
         genome = load_genome_bytes(data, name)
@@ -711,6 +713,21 @@ class App:
         with self.lock:
             self.session = s
         return s
+
+    def reanalyse(self, _key: str = "") -> None:
+        """Rebuild the loaded session so a newly installed database is used.
+
+        Every view is derived from the session and cached on it, so replacing the object is
+        both the simplest and the most reliable way to let new data through.
+        """
+        with self.lock:
+            s = self.session
+        if s is None:
+            return
+        fresh = Session(s.genome, s.name, s.include_sensitive)
+        with self.lock:
+            if self.session is s:  # the user may have closed or swapped the file meanwhile
+                self.session = fresh
 
 
 def make_handler(app: App, port_ref: list[int]):
@@ -782,6 +799,8 @@ def make_handler(app: App, port_ref: list[int]):
                 return self._json({"loaded": s is not None, "name": s.name if s else None,
                                    "version": __version__, "sources": srcs,
                                    "db_path": str(store.db_path())})
+            if path == "/api/sources":
+                return self._json(app.installer.state())
             if path == "/api/traits/catalog":
                 return self._json([{"id": t.id, "title": t.title, "category": t.category,
                                     "evidence": t.evidence, "sensitive": t.sensitive}
@@ -987,6 +1006,13 @@ def make_handler(app: App, port_ref: list[int]):
                     with app.lock:
                         s.refresh_traits()
                     return self._json({"ok": True, "imported": n})
+                if path == "/api/sources/install":
+                    key = str(json.loads(body or b"{}").get("source", ""))
+                    try:
+                        app.installer.start(key, after=app.reanalyse)
+                    except (ValueError, RuntimeError) as e:
+                        return self._error(409, str(e))
+                    return self._json(app.installer.state())
                 if path == "/api/pgs/install":
                     s = self._session()
                     if s is None:

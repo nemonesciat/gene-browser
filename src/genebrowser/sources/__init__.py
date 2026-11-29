@@ -14,6 +14,12 @@ from .. import __version__
 USER_AGENT = f"gene-browser/{__version__} (+https://github.com/nemonesciat/gene-browser)"
 
 
+def _report(done: int, total: int) -> None:
+    """Pass progress to the in-app installer, when the download was started from the app."""
+    from .. import installer
+    installer.report(done, total)
+
+
 def download(url: str, dest: Path, quiet: bool = False) -> Path:
     """Stream a public file to ``dest``. Only public reference data is ever fetched;
     nothing about the user is sent."""
@@ -25,6 +31,7 @@ def download(url: str, dest: Path, quiet: bool = False) -> Path:
         while chunk := resp.read(1 << 20):
             out.write(chunk)
             done += len(chunk)
+            _report(done, total)
             if not quiet:
                 pct = f" ({done / total:.0%})" if total else ""
                 print(f"\r  downloaded {done / 1e6:,.1f} MB{pct}", end="", file=sys.stderr)

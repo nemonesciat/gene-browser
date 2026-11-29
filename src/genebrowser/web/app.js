@@ -1389,7 +1389,7 @@ function ancLineageSection(kind, d) {
 }
 async function viewAncientRelatives() {
   const d = await api('/api/ancient/lineages');
-  if (!d) { content().innerHTML = '<div class="empty">This needs the lineage reference data: run <code class="cmd">genebrowser db fetch lineage</code>, then reload.</div>'; return; }
+  if (!d) { content().innerHTML = installHint('Lineage trees', 'genebrowser db fetch lineage', 'lineage'); return; }
   content().innerHTML = `
     <div class="pagehead"><div><h1>Ancient people on your lines</h1>
       <div class="muted">Ancient individuals whose maternal or paternal line meets yours, and where and when they lived.</div></div></div>
@@ -1851,8 +1851,8 @@ async function viewCarrier() {
         <label class="faint"><input type="checkbox" id="cfp" ${hideFP ? 'checked' : ''}> Hide probable chip errors</label></div>
     </div>
     <h2 style="margin-top:1.4rem">Carrier & pathogenic findings</h2>
-    ${!d.clinvar_installed ? installHint('ClinVar', 'genebrowser db fetch clinvar')
-      : !d.inheritance_installed ? installHint('Inheritance data', 'genebrowser db fetch inheritance')
+    ${!d.clinvar_installed ? installHint('ClinVar', 'genebrowser db fetch clinvar', 'clinvar')
+      : !d.inheritance_installed ? installHint('Inheritance data', 'genebrowser db fetch inheritance', 'inheritance')
       : !shown.length ? '<div class="empty">No pathogenic findings to show. That is the most common result, and it does not rule out variants your chip doesn\'t test.</div>'
       : groups.map(([k, list]) => `<h3>${esc(STATUS[k].t)} <span class="faint" style="font-weight:400">· ${esc(STATUS[k].d)}</span></h3>
         <div class="cards">${list.map((f) => `<div class="card" data-href="#/snp/${esc(f.rsids[0])}">
@@ -1896,7 +1896,7 @@ async function viewPgx() {
     <div class="notice" style="margin-bottom:1rem"><b>Never change a medicine because of this page.</b> Arrays miss many defining variants, can't see gene
       deletions or duplications (important for CYP2D6, which is left out for that reason), and assume untested variants are absent. A clinical
       pharmacogenomic test is the only basis for a prescribing decision. Talk to your doctor or pharmacist.</div>
-    ${!d.installed ? installHint('CPIC allele definitions', 'genebrowser db fetch pharmacogenes')
+    ${!d.installed ? installHint('CPIC allele definitions', 'genebrowser db fetch pharmacogenes', 'pharmacogenes')
       : `<div class="cards">${d.genes.map(card).join('')}</div>
       <p class="faint" style="margin-top:1rem">Method: every pair of CPIC-defined alleles consistent with your genotypes is a candidate. Pairs needing the fewest
       variants at untested positions are kept, and CPIC's diplotype table gives the phenotype. Data: CPIC database (cpicpgx.org), downloaded to your computer.</p>`}`;
@@ -2090,7 +2090,7 @@ const exploreState = { cat: 'all', q: '', sort: 'evidence', band: 'all', pop: ''
 async function viewExplore(params) {
   const d = await api(`/api/explore?pop=${encodeURIComponent(exploreState.pop)}`);
   if (d === null) {
-    content().innerHTML = `<div class="pagehead"><div><h1>Trait explorer</h1></div></div>${installHint('The GWAS Catalog', 'genebrowser db fetch gwas')}`;
+    content().innerHTML = `<div class="pagehead"><div><h1>Trait explorer</h1></div></div>${installHint('The GWAS Catalog', 'genebrowser db fetch gwas', 'gwas')}`;
     return;
   }
   const f = exploreState;
@@ -2198,7 +2198,7 @@ const clinvarMini = (rows) => rows.length ? `<table class="data"><thead><tr><th>
 async function viewLineage() {
   const d = await api('/api/lineage');
   const c = d.counts;
-  const fetchHint = '<div class="empty"><p><b>Lineage reference trees aren\'t installed yet.</b></p><p>Run <code class="cmd">genebrowser db fetch lineage</code> (about 3 MB), then reload.</p></div>';
+  const fetchHint = installHint('Lineage trees', 'genebrowser db fetch lineage', 'lineage');
   const inh = [
     { k: 'Mitochondrial DNA', who: 'From your mother, her mother, and so on, unchanged except for rare mutations. Everyone has it.',
       n: c.MT.markers, link: '#mt' },
@@ -2310,12 +2310,14 @@ async function viewSnp(rsid) {
 }
 
 // ---- ClinVar ---------------------------------------------------------------------------
-const installHint = (what, cmd) => `<div class="empty"><p><b>${what} isn't installed yet.</b></p><p>In a terminal, run <code class="cmd">${cmd}</code>, then reload this page.</p></div>`;
+const installHint = (what, cmd, key) => `<div class="empty"><p><b>${what} — not installed yet.</b></p>
+  ${key ? `<p>${installButton(key, 'Install')}</p><p class="faint">Downloaded from the source that publishes it. You can keep using the app meanwhile.</p>`
+    : ''}<p class="faint">Or, in a terminal: <code class="cmd">${cmd}</code>, then reload this page.</p></div>`;
 
 async function viewClinvar() {
   const rows = await api('/api/clinvar');
   content().innerHTML = `<div class="pagehead"><div><h1>ClinVar matches</h1><div class="muted">Variants in your file that NCBI ClinVar lists as pathogenic, risk factors, protective or drug-response markers.</div></div></div><div id="cv"></div>`;
-  if (rows === null) { $('#cv').innerHTML = installHint('ClinVar', 'genebrowser db fetch clinvar'); return; }
+  if (rows === null) { $('#cv').innerHTML = installHint('ClinVar', 'genebrowser db fetch clinvar', 'clinvar'); return; }
   const gate = `<div class="notice"><b>Please read before viewing.</b>
     Rare variants reported by consumer chips are <b>often false positives</b>. Studies that re-tested such calls with clinical sequencing found a large share were not real.
     Many listed conditions are recessive, so one copy usually just means you're a carrier. Treat every entry as a question to verify with a professional, not an answer.
@@ -2352,7 +2354,7 @@ async function viewGwas(trait, params) {
   const first = await api(`/api/gwas`);
   content().innerHTML = `<div class="pagehead"><div><h1>GWAS associations</h1><div class="muted">Genome-wide significant trait associations (p &lt; 5×10⁻⁸) from the NHGRI-EBI GWAS Catalog at markers in your file.
     Each one nudges a trait by a tiny amount. Everyone carries hundreds of “risk” alleles.</div></div></div><div id="gw"></div>`;
-  if (first === null) { $('#gw').innerHTML = installHint('The GWAS Catalog', 'genebrowser db fetch gwas'); return; }
+  if (first === null) { $('#gw').innerHTML = installHint('The GWAS Catalog', 'genebrowser db fetch gwas', 'gwas'); return; }
   const q0 = params.get('q') || '';
   $('#gw').innerHTML = `<div class="filters"><input type="search" id="gwq" placeholder="Search traits: sleep, tiredness, coffee, height, neuroticism…" value="${esc(q0)}" style="min-width:380px"><span class="faint" id="gwn"></span></div>
     <div class="panel" style="padding:0;overflow:auto;max-height:calc(100vh - 260px)"><table class="data" id="gwt"></table></div>`;
@@ -2401,17 +2403,126 @@ async function viewPgs() {
 }
 
 // ---- about -------------------------------------------------------------------------------------
+// ---- installing public databases --------------------------------------------------------
+// The databases are downloaded by the app itself, one at a time, with a bar that survives
+// moving between pages. Only public reference data is requested; nothing of yours is sent.
+const install = { timer: null, job: null, finished: null };
+
+function installBar() {
+  let el = $('#installbar');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'installbar';
+    el.className = 'installbar';
+    const main = $('#main');
+    if (!main) return null;
+    main.insertBefore(el, $('#content'));
+  }
+  return el;
+}
+
+function renderInstall() {
+  const el = installBar();
+  document.body.classList.toggle('installing', !!install.job);
+  if (!el) return;
+  const j = install.job || install.finished;
+  if (!j) { el.remove(); return; }
+  const frac = j.total ? j.downloaded / j.total : 0;
+  const size = j.total ? `${(j.downloaded / 1e6).toFixed(0)} of ${(j.total / 1e6).toFixed(0)} MB`
+    : j.downloaded ? `${(j.downloaded / 1e6).toFixed(0)} MB` : '';
+  if (j.finished && j.ok) {
+    el.innerHTML = `<span class="qlevel"><i></i>Installed</span>
+      <span><b>${esc(j.title)}</b> is ready${j.records ? ` — ${fmt(j.records)} records` : ''}. Your results have been worked out again.</span>
+      <button class="btn" data-action="install-dismiss">Dismiss</button>`;
+  } else if (j.finished) {
+    el.innerHTML = `<span class="qlevel q-problem"><i></i>Failed</span>
+      <span><b>${esc(j.title)}</b> could not be installed. ${esc(j.error)}</span>
+      <button class="btn" data-action="install-dismiss">Dismiss</button>`;
+  } else {
+    el.innerHTML = `<span class="spinner small"></span>
+      <span><b>${esc(j.title)}</b> — ${esc(j.phase)}${size ? ` · ${size}` : ''}${j.seconds > 5 ? ` · ${j.seconds}s` : ''}</span>
+      <span class="ob" style="flex:1;max-width:18rem"><i style="width:${(frac * 100).toFixed(1)}%"></i></span>
+      <span class="faint">You can keep using the app while this runs.</span>`;
+  }
+}
+
+async function pollInstall() {
+  let d;
+  try { d = await api('/api/sources'); } catch (_) { return; }
+  state.sources = d;
+  const j = d.job;
+  if (j && !j.finished) {
+    install.job = j;
+    install.finished = null;
+    if (!install.timer) install.timer = setInterval(pollInstall, 1500);
+  } else {
+    const wasRunning = !!install.job;
+    install.job = null;
+    clearInterval(install.timer);
+    install.timer = null;
+    if (wasRunning && j) {
+      install.finished = j;
+      resetData();                     // every cached view can change with new data
+      await ensure('summary');
+      renderShell();
+      route();
+    }
+  }
+  renderInstall();
+}
+
+async function startInstall(key) {
+  try {
+    const d = await api('/api/sources/install', { method: 'POST', body: JSON.stringify({ source: key }) });
+    state.sources = d;
+    install.job = d.job;
+    install.finished = null;
+    renderInstall();
+    if (!install.timer) install.timer = setInterval(pollInstall, 1500);
+  } catch (e) {
+    alert(`Could not start the download: ${e.message}`);
+  }
+  if ($('#sources')) viewSources();
+}
+
+function installButton(key, label) {
+  const busy = !!install.job;
+  return `<button class="btn" data-action="install" data-source="${esc(key)}"${busy ? ' disabled' : ''}>${esc(label || 'Install')}</button>`;
+}
+
+async function viewSources() {
+  const d = await api('/api/sources');
+  state.sources = d;
+  const rows = d.catalogue.map((c) => {
+    const have = d.installed[c.key];
+    return `<div class="srow">
+      <div><b>${esc(c.title)}</b> ${have ? '<span class="qlevel"><i></i>Installed</span>' : ''}
+        <div class="muted" style="font-size:.86rem">${esc(c.adds)}</div>
+        <div class="faint" style="font-size:.78rem">${esc(c.source)} · ${esc(c.size)} · ${esc(c.minutes)} · ${esc(c.terms)}</div></div>
+      <div class="nw">${have ? installButton(c.key, 'Update') : installButton(c.key)}</div>
+    </div>`;
+  }).join('');
+  return `<div class="panel" id="sources"><h2>Public databases</h2>
+    <p class="muted" style="margin-top:0">Gene Browser ships with its own curated traits; everything else is downloaded from the
+      source that publishes it, when you ask for it. One at a time, straight to this computer, and only public reference data is
+      requested — nothing about your file is sent anywhere.</p>
+    ${rows}
+    <p class="faint" style="font-size:.8rem;margin-bottom:0">Stored in <span class="mono">${esc(state.status.db_path)}</span>.
+      The same thing from a terminal: <code class="cmd">genebrowser db fetch clinvar</code>.</p></div>`;
+}
+
 async function viewAbout() {
   const [s, st] = [await ensure('summary'), await api('/api/status')];
+  const srcs = await viewSources();
   content().innerHTML = `<div class="pagehead"><div><h1>About & data</h1></div></div>
+    ${srcs}
     <div class="grid2">
       <div class="panel"><h2>Evidence tiers</h2><table class="data"><tbody>${Object.entries(s.tiers).map(([k, t]) => `<tr><td>${tierBadge(k, true)}</td><td>${esc(t.blurb)}</td></tr>`).join('')}</tbody></table></div>
       <div class="panel"><h2>Installed knowledge</h2>
         ${st.sources.length ? `<table class="data"><thead><tr><th>Source</th><th class="n">Records</th></tr></thead><tbody>${st.sources.map((x) => `<tr><td>${esc(x.name)}<div class="faint" style="font-size:.78rem">${esc(x.license)}</div></td><td class="n">${fmt(x.records)}</td></tr>`).join('')}</tbody></table>`
         : '<p class="muted">Only the built-in curated traits. Add more with the commands below.</p>'}
-        <h3 style="margin-top:1rem">Add public databases</h3>
-        <p><code class="cmd">genebrowser db fetch clinvar</code><br><code class="cmd">genebrowser db fetch gwas</code><br><code class="cmd">genebrowser db pgs PGS000001</code></p>
-        <p class="faint" style="font-size:.82rem">Stored in <span class="mono">${esc(st.db_path)}</span>. Restart or reload after installing.</p></div>
+        <p class="faint" style="font-size:.82rem">Stored in <span class="mono">${esc(st.db_path)}</span>.
+          Add more below; polygenic scores are installed from the Polygenic scores page.</p></div>
       <div class="panel"><h2>Not medical advice</h2><p>Gene Browser is for curiosity and education. It does not diagnose anything. Consumer chips make errors, particularly for rare variants;
         most traits depend on many genes, environment and chance; and much research has focused on people of European ancestry.
         If something concerns you, a doctor or genetic counsellor can arrange a validated clinical test.</p></div>
@@ -2476,6 +2587,8 @@ document.addEventListener('click', (e) => {
     if (act === 'close-drawer') closeDrawer();
     else if (act === 'theme') cycleTheme();
     else if (act === 'close-file') closeFile();
+    else if (act === 'install') startInstall(a.dataset.source);
+    else if (act === 'install-dismiss') { install.finished = null; renderInstall(); }
     return;
   }
   if (e.target.closest('a[href]')) return; // real links inside clickable rows win
@@ -2492,5 +2605,6 @@ async function boot() {
   await ensure('summary');
   renderShell();
   route();
+  pollInstall();
 }
 boot().catch((e) => { $('#app').innerHTML = `<div class="welcome"><div class="empty">Could not reach the Gene Browser server: ${esc(e.message)}</div></div>`; });

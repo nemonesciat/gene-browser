@@ -143,10 +143,14 @@ genebrowser serve path/to/genome.txt  # or load a file straight away
 genebrowser serve --demo              # try it with synthetic (made-up) data
 ```
 
-Optional: download public databases (a one-off, a few hundred MB, stored in `~/.genebrowser`):
-
 On Windows you can skip the terminal entirely: double-click **start-gene-browser.cmd**, which
 sets up the environment on first run, then starts the app and opens your browser.
+
+The public databases (a one-off, a few hundred MB, stored in `~/.genebrowser`) are installed
+**from inside the app**: *About & data* lists each one with what it adds, how big it is and the
+terms it is published under, and every page that needs one offers to install it. One downloads at
+a time, with progress, and your results are worked out again as soon as it lands. The same thing
+from a terminal:
 
 ```bash
 genebrowser db fetch clinvar          # NCBI ClinVar (public domain)

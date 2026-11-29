@@ -221,6 +221,16 @@ code.cmd { background: var(--surface-2); padding: .1rem .4rem; border-radius: 5p
 /* call-quality badges */
 .minibar { display: inline-block; width: 7rem; height: 8px; vertical-align: middle; background: var(--surface-2); border-radius: 4px; overflow: hidden; }
 .minibar i { display: block; height: 100%; border-radius: 4px; background: var(--series-1); }
+/* Only one database is downloaded at a time, so the other buttons wait their turn. */
+body.installing [data-action="install"] { pointer-events: none; opacity: .45; }
+.installbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: .7rem; padding: .55rem 1.2rem;
+  font-size: .85rem; background: var(--surface-1); border-bottom: 1px solid var(--line); color: var(--text-secondary); }
+.installbar .ob { height: 8px; background: var(--surface-2); border-radius: 4px; overflow: hidden; }
+.installbar .ob i { display: block; height: 100%; background: var(--series-1); border-radius: 4px; transition: width .4s; }
+.installbar .btn { margin-left: auto; }
+.spinner.small { width: 16px; height: 16px; border-width: 2px; margin: 0; }
+.srow { display: flex; align-items: center; gap: 1rem; justify-content: space-between; padding: .7rem 0; border-top: 1px solid var(--line); }
+.srow b { color: var(--text-primary); }
 .qlevel { display: inline-flex; align-items: center; gap: .4rem; font-size: .85rem; white-space: nowrap;
   border: 1px solid var(--line); border-radius: 99px; padding: .2rem .7rem; color: var(--text-secondary); font-weight: 500; }
 .qlevel i { width: .55rem; height: .55rem; border-radius: 99px; background: var(--series-3); }
