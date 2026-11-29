@@ -566,6 +566,11 @@ class Session:
     def _build_origins(self) -> dict:
         g = self.genome
         est = ancestry.estimate(g)
+        from . import regions
+        try:
+            regional = regions.estimate(g)
+        except Exception as e:  # noqa: BLE001 - keep the continental estimate if this fails
+            regional = {"status": "error", "error": str(e)}
         lin = self.lineage()
         paths = {}
         for kind in ("mt", "y"):
@@ -587,7 +592,8 @@ class Session:
                              "your_copies": None if not v["genotype"] else v["genotype"].count(allele),
                              "freqs": freqs})
         return {
-            "estimate": est, "sites": ancestry.population_sites(), "paths": paths,
+            "estimate": est, "regional": regional, "region_sites": regions.sites(),
+            "sites": ancestry.population_sites(), "paths": paths,
             "variants": variants, "resources": community.RESOURCES, "overlays": overlays.dataset(),
             "studies": study_populations(),
         }

@@ -873,6 +873,29 @@ function equalEarth(lon, lat) {
 }
 const ancState = { layer: 'origins', variant: null, mt: true, y: true, t: 600, story: null, ancient: false, langs: false, land: false };
 
+const MACRO_COLOR = { EUR: 'var(--series-2)', AFR: 'var(--series-1)', EAS: 'var(--series-3)', CSA: 'var(--series-4)',
+  AME: 'var(--series-5)', MENA: 'var(--series-6)', WAS: 'var(--series-7)', OCE: 'var(--series-8)' };
+function regionalPanel(r) {
+  if (!r) return '';
+  if (r.status !== 'ok') return `<div class="empty" style="margin-bottom:1rem">${r.status === 'too_few_markers'
+    ? `Too few markers shared with the worldwide reference set (${fmt(r.markers)}).` : 'The regional estimate could not be computed.'}</div>`;
+  const shown = r.regions.filter((x) => x.share >= 0.01);
+  const macros = r.macro.filter((m) => shown.some((x) => x.macro === m.code));
+  return `<div class="panel" style="margin-bottom:1rem"><div class="regionhead"><h2>Regional origins</h2>
+      <span class="faint">Worldwide reference set · ${fmt(Object.values(r.sizes).reduce((a, b) => a + b, 0))} people in ${Object.keys(r.sizes).length} regions</span></div>
+    ${legend(r.macro.filter((m) => m.share >= 0.005).map((m) => ({ label: m.name, color: MACRO_COLOR[m.code], value: pct(m.share, 0) })))}
+    ${segBar(shown.map((x) => ({ label: x.name, value: x.share, color: MACRO_COLOR[x.macro] })), 30)}
+    <div class="regioncols">${macros.map((m) => `<div><h3 class="nw"><span class="kind-dot" style="background:${MACRO_COLOR[m.code]}"></span>${esc(m.name)}
+        <span class="faint num">${pct(m.share, 0)}</span></h3>
+      ${shown.filter((x) => x.macro === m.code).map((x) => `<div class="orow${x.share < 0.05 ? ' lowconf' : ''}" style="grid-template-columns:minmax(0,1fr) 5rem 2.8rem 4.8rem">
+        <span class="ol ell" data-tip="${esc(`<b>${esc(x.name)}</b>${fmt(r.sizes[x.code])} reference people`)}">${esc(x.name)}</span>
+        <span class="ob"><i style="width:${(x.share / shown[0].share) * 100}%;background:${MACRO_COLOR[x.macro]}"></i></span>
+        <span class="ov num">${pct(x.share, 0)}</span><span class="faint num nw" style="text-align:right">${pct(x.ci90[0], 0)}–${pct(x.ci90[1], 0)}</span></div>`).join('')}</div>`).join('')}</div>
+    <p class="faint" style="font-size:.8rem;margin:.6rem 0 0">${fmt(r.markers)} of the ${fmt(r.shared)} markers your chip shares with the reference set (most informative first).
+      Right-hand numbers are 90% ranges from resampling markers. Neighbouring regions overlap genetically, so splits between them are less certain than the totals.
+      ${esc(r.citation)}</p></div>`;
+}
+
 async function viewOrigins() {
   const [d, w, story] = await Promise.all([api('/api/origins'), world(), api('/api/story').catch(() => null)]);
   d.story = story;
@@ -885,12 +908,13 @@ async function viewOrigins() {
       <div class="muted">Where your DNA most resembles reference populations, where your direct maternal and paternal lines come from,
       and how the variants you carry are distributed around the world.</div></div></div>
     <div class="notice" style="margin-bottom:1rem"><b>What these origin estimates are, and aren't.</b>
-      These estimates measure statistical similarity to 26 reference samples from the 1000 Genomes Project. They are not race, ethnicity, nationality or
-      community membership, and they don't define identity. The reference set has <strong>no Middle Eastern, North African, Jewish, Central Asian, Oceanian or
-      unadmixed Indigenous American samples</strong>, so people with those ancestries appear as mixtures of the nearest available groups.</div>
+      They measure statistical similarity to reference people living in each region today. They are not race, ethnicity, nationality or community
+      membership, and they don't define identity. Some populations still have no public reference group (for example, too few Ashkenazi Jewish samples are
+      public), so people with that ancestry appear as mixtures of the nearest regions.</div>
+    ${regionalPanel(d.regional)}
     ${!ok ? `<div class="empty">${est ? `Too few origin-informative markers on your chip (${fmt(est.markers)} of ${fmt(est.panel)}).` : 'The origins reference panel is not installed in this build.'}</div>` : `
     <div class="grid2">
-      <div class="panel"><h2>Continental origins estimate</h2>
+      <div class="panel"><h2>Continental estimate <span class="faint" style="font-weight:400">(1000 Genomes)</span></h2>
         ${legend(est.continental.filter((c) => c.share >= 0.005).map((c) => ({ label: c.name, color: GROUP_COLOR[c.code], value: pct(c.share, 0) })))}
         ${segBar(est.continental.map((c) => ({ label: c.name, value: c.share, color: GROUP_COLOR[c.code] })), 30)}
         <table class="data" style="margin-top:.8rem"><thead><tr><th>Group</th><th class="n">Estimate</th><th class="n">90% range</th></tr></thead><tbody>
@@ -898,9 +922,9 @@ async function viewOrigins() {
             <td class="n">${pct(c.share, 1)}${c.share >= 0.005 && c.share < 0.1 ? ' <span class="faint">(low confidence)</span>' : ''}</td><td class="n faint">${pct(c.ci90[0], 0)}–${pct(c.ci90[1], 0)}</td></tr>`).join('')}</tbody></table>
         <p class="faint" style="font-size:.8rem;margin-bottom:0">${fmt(est.markers)} origin-informative markers from your chip (panel of ${fmt(est.panel)}).
           Supervised admixture model; ranges from resampling markers.</p>
-        <div class="notice" style="margin-top:.7rem"><b>Small shares are often artifacts.</b> When your own population isn't among the reference samples
-          (for example Eastern European, Middle Eastern, North African, Central Asian or Jewish ancestry), the model tends to add small extra components to
-          make up the difference. Treat anything under about 10% as unconfirmed, especially if its range starts near zero.</div></div>
+        <div class="notice" style="margin-top:.7rem"><b>Small shares are often artifacts.</b> This older estimate only has 1000 Genomes references, which
+          lack Central and Eastern European, Middle Eastern, North African and Central Asian samples. When your ancestry isn't represented, it adds small extra
+          components to make up the difference. The regional estimate above has those references.</div></div>
       <div class="panel"><h2>Closest reference populations</h2>
         <p class="muted" style="margin-top:0">Your DNA modelled as a mix of all 21 unadmixed reference populations. Neighbouring populations are genetically close,
           so the split between them is less certain than the continental total.</p>

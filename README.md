@@ -61,6 +61,11 @@ labels about how strong that science is.
   SNPs in introgressed segments, as a percentile against each continental group, and which of
   them appear in GWAS. **Recent selection** (optional): the strongest signals of the last
   ~2,000–3,000 years (Singleton Density Scores) and your copies of each rising allele.
+- **Regional origins**: your DNA modelled against 18 world regions built from present-day
+  reference people, including Central and Eastern Europe, Scandinavia, the Levant, North Africa,
+  the Caucasus, Central Asia and Oceania, which the 1000 Genomes reference set lacks. Each region
+  carries a 90% range, and held-out reference people are used to measure how often the estimate
+  lands in the right region (currently 78%).
 - **Genetic origins & world map**: a continental origins estimate and closest reference populations
   (supervised admixture against the 26 1000 Genomes populations, with bootstrap ranges and
   clearly stated gaps in the reference set); an interactive world map showing your reference
@@ -169,6 +174,7 @@ Gene Browser's code is MIT licensed. Downloaded databases keep their own terms:
 | [YFull](https://www.yfull.com/) YTree / MTree branch ages | CC BY 4.0 |
 | ISOGG 2016 Y tree via [23andMe/yhaplo](https://github.com/23andMe/yhaplo) | Yhaplo software developed by 23andMe, Inc.; see its licence |
 | [CPIC](https://cpicpgx.org/) allele definitions and diplotype phenotypes | Downloaded on demand, not bundled; see CPIC's terms |
+| [Allen Ancient DNA Resource](https://doi.org/10.7910/DVN/FFIDCW) v66, present-day Human Origins samples (regional origins) | CC0; cite Mallick et al. 2024, Sci Data |
 | Sprime introgressed segments, [Browning et al. 2018](https://doi.org/10.17632/y7hyt83vxr.1) (archaic panel) | CC BY 4.0 |
 | Singleton Density Scores, [Field et al. 2016](https://doi.org/10.5061/dryad.kd58f) (optional) | CC0 |
 | [1000 Genomes](https://www.internationalgenome.org/) phased haplotypes via [Ensembl](https://rest.ensembl.org/) (proxy SNPs) | Open data |
@@ -178,8 +184,7 @@ licence). Importers for them may come later as opt-in plugins.
 
 ## Roadmap
 
-- More reference populations for origin estimates (Middle Eastern, Jewish, Indigenous, Oceanian), where
-  licences allow
+- Chromosome painting: which region each stretch of each chromosome most resembles
 - VCF input (whole-genome / exome files)
 - Imputation guide for better polygenic-score coverage
 - Opt-in importers for PharmGKB clinical annotations
