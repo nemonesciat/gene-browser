@@ -862,6 +862,14 @@ def make_handler(app: App, port_ref: list[int]):
                 return self._json(s._blood)
             if path == "/api/synthesis":
                 return self._json(s.synthesis_view())
+            if path == "/api/ancient/lineages":
+                from . import ancient_lineages
+                if getattr(s, "_anclin", None) is None:
+                    lin = s.lineage()
+                    mt = (lin.get("mt") or {}).get("lineage") if (lin.get("mt") or {}).get("status") == "ok" else None
+                    y = (lin.get("y") or {}).get("lineage") if (lin.get("y") or {}).get("status") == "ok" else None
+                    s._anclin = ancient_lineages.find(mt, y) or {}
+                return self._json(s._anclin or None)
             if path == "/api/ancient":
                 from . import ancient
                 if getattr(s, "_ancient", None) is None:

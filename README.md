@@ -85,6 +85,8 @@ labels about how strong that science is.
   it most resembles, with a confidence bar and unlabelled windows left grey. Deliberately coarse:
   consumer files are unphased, so painting runs at continental scale (85% of labelled windows land
   in the right one for held-out reference people).
+- **Ancient relatives**: ancient individuals whose maternal or paternal line meets yours,
+  with the branch you share, where they lived and when. Searches 14,710 published haplogroups.
 - **Ancient ancestry**: how much of your DNA traces to each of the three ancient peoples who
   formed Europe — Mesolithic hunter-gatherers, Anatolian early farmers and Bronze Age steppe
   herders — plus two ancient outgroups. Checked against present-day groups whose published

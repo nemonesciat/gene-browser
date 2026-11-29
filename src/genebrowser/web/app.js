@@ -169,7 +169,7 @@ applyTheme();
 const NAV = [
   ['', 'Overview'],
   'Your DNA', ['synthesis', 'What it adds up to'], ['traits', 'Traits'], ['explore', 'Trait explorer'], ['carrier', 'Carrier & risk'], ['blood', 'Blood types'], ['pgx', 'Drug genes'], ['roh', 'Homozygosity'], ['relatives', 'Compare a relative'], ['genes', 'Genes'], ['genome', 'Genome map'], ['snp', 'SNP lookup'],
-  'Story & world', ['story', 'Human story'], ['origins', 'Origins & world map'], ['painting', 'Chromosome painting'], ['ancient', 'Ancient ancestry'], ['lineage', 'X, Y & mtDNA'],
+  'Story & world', ['story', 'Human story'], ['origins', 'Origins & world map'], ['painting', 'Chromosome painting'], ['ancient', 'Ancient ancestry'], ['anclin', 'Ancient relatives'], ['lineage', 'X, Y & mtDNA'],
   'Databases', ['clinvar', 'ClinVar'], ['gwas', 'GWAS associations'], ['pgs', 'Polygenic scores'], ['addtraits', 'Add traits'],
   null, ['about', 'About & data'],
 ];
@@ -1359,6 +1359,51 @@ function selectionPanel(s) {
     <p class="faint" style="font-size:.8rem;margin-bottom:0">Field et al. 2016, Science 354:760; data CC0 (Dryad doi:10.5061/dryad.kd58f).</p></div>`;
 }
 
+// ---- ancient relatives ------------------------------------------------------------------
+function ancLineageSection(kind, d) {
+  if (!d) return '';
+  const what = kind === 'mt' ? 'maternal' : 'paternal';
+  const line = kind === 'mt' ? 'mother’s mother’s mother' : 'father’s father’s father';
+  if (!d.total) {
+    return `<div class="panel"><h2>Your ${what} line</h2>
+      <p class="muted">No ancient individual in the set sits on your ${what} branch (${esc(d.mine || '')}).</p></div>`;
+  }
+  const o = d.oldest;
+  return `<div class="panel"><h2>Your ${what} line <span class="faint" style="font-weight:400">${esc(d.mine)}</span></h2>
+    <p class="muted" style="margin-top:0">Following the ${esc(line)} line back, <b>${fmt(d.total)}</b> ancient people in this set share it somewhere.
+      The closest branch you share with any of them is <b>${esc(d.closest_branch)}</b>, which ${fmt(d.closest_count)} of them sit on.</p>
+    <div class="tiles" style="margin-bottom:.8rem">
+      <div class="tile"><div class="k">Oldest sharing any branch</div><div class="v">${fmt(o.years)} yrs</div>
+        <div class="faint" style="font-size:.8rem">${esc(o.group)} — ${esc(o.country)}<br>shares <b>${esc(o.shared)}</b>, a deep branch</div></div>
+      <div class="tile"><div class="k">Closest shared branch</div><div class="v">${esc(d.closest_branch)}</div>
+        <div class="faint" style="font-size:.8rem">${fmt(d.closest_count)} people</div></div>
+      <div class="tile"><div class="k">Found most often in</div><div class="v">${esc((d.by_country[0] || ['—'])[0])}</div>
+        <div class="faint" style="font-size:.8rem">${fmt((d.by_country[0] || ['', 0])[1])} of ${fmt(d.total)}</div></div>
+    </div>
+    <div class="tablewrap"><table><thead><tr><th>Individual</th><th>Archaeological group</th><th>Where</th>
+      <th class="n nw">Years ago</th><th class="nw">Their branch</th><th class="nw">Shared</th></tr></thead><tbody>
+      ${d.matches.map((m) => `<tr><td class="mono nw">${esc(m.id)}</td><td>${esc(m.group)}</td><td class="nw">${esc(m.country)}</td>
+        <td class="n">${fmt(m.years)}</td><td class="mono nw">${esc(m.haplogroup)}</td><td class="mono nw">${esc(m.shared)}</td></tr>`).join('')}
+    </tbody></table></div>
+    <p class="faint" style="font-size:.8rem;margin-bottom:0">Closest shared branch first, then oldest. Showing ${fmt(d.matches.length)} of ${fmt(d.total)}.</p></div>`;
+}
+async function viewAncientRelatives() {
+  const d = await api('/api/ancient/lineages');
+  if (!d) { content().innerHTML = '<div class="empty">This needs the lineage reference data: run <code class="cmd">genebrowser db fetch lineage</code>, then reload.</div>'; return; }
+  content().innerHTML = `
+    <div class="pagehead"><div><h1>Ancient people on your lines</h1>
+      <div class="muted">Ancient individuals whose maternal or paternal line meets yours, and where and when they lived.</div></div></div>
+    <div class="notice" style="margin-bottom:1rem"><b>Sharing a branch is not the same as descent.</b>
+      It means you and that person share one direct ancestor — their mother's mother's mother, or father's father's father — at the branch named.
+      That ancestor may have lived thousands of years before either of you, and the shallower the shared branch, the more distant the connection.
+      These are two single lines out of the thousands of ancestors you had even a few centuries back.</div>
+    ${ancLineageSection('mt', d.mt)}
+    ${d.mt && d.y ? '<div style="height:1rem"></div>' : ''}
+    ${ancLineageSection('y', d.y)}
+    <p class="faint" style="font-size:.8rem;margin-top:1rem">Searched ${fmt(d.people_searched)} ancient individuals with a published haplogroup.
+      Data: Allen Ancient DNA Resource (CC0); maternal branches resolved through PhyloTree 17.</p>`;
+}
+
 // ---- ancient ancestry -------------------------------------------------------------------
 const ANC_COLOR = { HG: 'var(--series-3)', ANF: 'var(--series-4)', STEPPE: 'var(--series-2)',
   EAS: 'var(--series-7)', AFR: 'var(--series-1)' };
@@ -2297,6 +2342,7 @@ async function route() {
     else if (page === 'blood') await viewBlood();
     else if (page === 'relatives') await viewRelatives();
     else if (page === 'ancient') await viewAncient();
+    else if (page === 'anclin') await viewAncientRelatives();
     else if (page === 'explore') await (parts[1] ? viewExploreTrait(parts[1]) : viewExplore(params));
     else if (page === 'genes') await viewGenes();
     else if (page === 'lineage') await viewLineage();
