@@ -1480,7 +1480,12 @@ function ancLineageSection(kind, d) {
       ${d.matches.map((m) => `<tr><td class="mono nw">${esc(m.id)}</td><td>${esc(m.group)}</td><td class="nw">${esc(m.country)}</td>
         <td class="n">${fmt(m.years)}</td><td class="mono nw">${esc(m.haplogroup)}</td><td class="mono nw">${esc(m.shared)}</td></tr>`).join('')}
     </tbody></table></div>
-    <p class="faint" style="font-size:.8rem;margin-bottom:0">Closest shared branch first, then oldest. Showing ${fmt(d.matches.length)} of ${fmt(d.total)}.</p></div>`;
+    <p class="faint" style="font-size:.8rem;margin-bottom:0">Closest shared branch first, then oldest. Showing ${fmt(d.matches.length)} of ${fmt(d.total)}.</p>
+    ${(d.by_group || []).length ? `<h3 style="margin:1.2rem 0 .3rem">The groups they belong to</h3>
+      <p class="muted" style="margin-top:0;font-size:.85rem">Your ${esc(what)}-line matches come from ${fmt(d.groups_total)} archaeological groups. Open one to see
+        who those people were, when they lived and which lines ran through them.</p>
+      <div class="chips">${d.by_group.map((g) => `<a class="chip" href="#/ancgroup/${encodeURIComponent(g[0])}">${esc(g[0])} <span class="faint num">${fmt(g[1])}</span></a>`).join('')}</div>` : ''}
+    </div>`;
 }
 async function viewAncientRelatives() {
   const d = await api('/api/ancient/lineages');
@@ -1503,6 +1508,160 @@ async function viewAncientRelatives() {
   anclinState.y = { ages: null, closeOnly: false };
   if (d.mt && d.mt.total) await wireAnclinMap('mt', d);
   if (d.y && d.y.total) await wireAnclinMap('y', d);
+}
+
+// ---- one archaeological group, close up --------------------------------------------------
+// The tables and the map name groups; this is the page behind the name. The AADR label is
+// decoded by the same glossary rules used on hover, and everything else here comes from the
+// annotation table: who has been sequenced, when, where, and which lines ran through them.
+const bcad = (years) => { const y = 1950 - years; return y < 0 ? `${fmt(-y)} BC` : `AD ${fmt(y)}`; };
+
+function hgRows(rows) {
+  if (!rows.length) return '<p class="faint" style="margin:0">None published.</p>';
+  const max = Math.max(1, ...rows.map((r) => r[1]));
+  return rows.map(([name, n]) => `<div class="orow" style="grid-template-columns:7.5rem 1fr 2.6rem">
+    <span class="ol mono">${esc(name)}</span><span class="ob"><i style="width:${(n / max * 100).toFixed(1)}%"></i></span>
+    <span class="ov num">${fmt(n)}</span></div>`).join('');
+}
+
+// A close-up map. The world projection used elsewhere would put one dot in the middle of
+// Europe; at this scale a plain lon/lat window with the latitude squeeze is both honest and
+// readable, because the window is only a few degrees across.
+function drawGroupMap(el, w, places) {
+  const lats = places.map((p) => p.lat), lons = places.map((p) => p.lon);
+  // A window of at least a few degrees: a group confined to one valley would otherwise be
+  // drawn on an empty rectangle, with no coastline or border to say where on Earth it is.
+  const pad = Math.max(1.2, (Math.max(...lats) - Math.min(...lats)) * 0.4, (Math.max(...lons) - Math.min(...lons)) * 0.4);
+  const midLat = (Math.max(...lats) + Math.min(...lats)) / 2, midLon = (Math.max(...lons) + Math.min(...lons)) / 2;
+  const halfLat = Math.max(3.5, (Math.max(...lats) - Math.min(...lats)) / 2 + pad);
+  const halfLon = Math.max(halfLat / Math.cos(midLat * Math.PI / 180) * 0.9, (Math.max(...lons) - Math.min(...lons)) / 2 + pad);
+  const north = Math.min(89, midLat + halfLat), south = Math.max(-89, midLat - halfLat);
+  const east = midLon + halfLon, west = midLon - halfLon;
+  const k = Math.cos((north + south) / 2 * Math.PI / 180);   // degrees of longitude are shorter away from the equator
+  const W = Math.max(320, el.clientWidth || 700);
+  const scale = Math.min(W / ((east - west) * k), 460 / (north - south));
+  const mw = (east - west) * k * scale, H = Math.round((north - south) * scale);
+  const x0 = (W - mw) / 2;
+  const P = (lon, lat) => [x0 + (lon - west) * k * scale, (north - lat) * scale];
+  const cid = `gclip${Math.random().toString(36).slice(2, 8)}`;
+  let s = `<clipPath id="${cid}"><rect x="${x0.toFixed(1)}" y="0" width="${mw.toFixed(1)}" height="${H}"/></clipPath>
+    <rect x="${x0.toFixed(1)}" y="0" width="${mw.toFixed(1)}" height="${H}" fill="var(--surface-0)" stroke="var(--line)"/>
+    <g clip-path="url(#${cid})">`;
+  const labels = [];
+  w.countries.forEach((c) => {
+    let d = '';
+    const inside = [];
+    c.r.forEach((ring) => {
+      if (!ring.some(([lon, lat]) => lon >= west - 10 && lon <= east + 10 && lat >= south - 10 && lat <= north + 10)) return;
+      ring.forEach(([lon, lat], i) => {
+        const [x, y] = P(lon, lat);
+        if (lon >= west && lon <= east && lat >= south && lat <= north) inside.push([x, y]);
+        d += (i ? 'L' : 'M') + x.toFixed(1) + ',' + y.toFixed(1);
+      });
+      d += 'Z';
+    });
+    if (!d) return;
+    s += `<path d="${d}" fill="var(--surface-2)" stroke="var(--text-muted)" stroke-width=".9" stroke-opacity=".55"/>`;
+    // Name the countries in view, so a close-up of six circles is still somewhere on Earth.
+    if (inside.length >= 3) {
+      labels.push([inside.reduce((a, q) => a + q[0], 0) / inside.length,
+                   inside.reduce((a, q) => a + q[1], 0) / inside.length, c.n]);
+    }
+  });
+  labels.forEach(([x, y, name]) => {
+    s += `<text class="maplabel" x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle">${esc(name)}</text>`;
+  });
+  s += '</g>';
+  const max = Math.max(...places.map((p) => p.n));
+  places.forEach((pl) => {
+    const [x, y] = P(pl.lon, pl.lat);
+    const r = 4 + Math.sqrt(pl.n / max) * 11;
+    s += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="var(--series-1)" fill-opacity=".75"
+      stroke="var(--surface-1)" stroke-width="1.5" data-tip="${esc(`<b>${esc(pl.country)} ${pl.lat.toFixed(2)}, ${pl.lon.toFixed(2)}</b>${fmt(pl.n)} ${pl.n === 1 ? 'person' : 'people'} sequenced here`)}"/>`;
+  });
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img"
+    aria-label="Map of the sites where this group was found">${s}</svg>`;
+}
+
+// Almost everyone with a published haplogroup shares *some* branch with you, usually a node
+// tens of thousands of years old, so the headline is the closest branch rather than the total.
+function groupYours(d) {
+  // .notice puts <b> on its own line, which is right for the heading and wrong mid-sentence.
+  const n = (v) => `<span class="strong">${fmt(v)}</span>`;
+  const line = (y, what) => {
+    const rest = y.n - y.closest_n;
+    return `${n(y.closest_n)} of them ${y.closest_n === 1 ? 'sits' : 'sit'} on <span class="mono strong">${esc(y.closest_branch)}</span>, the closest branch
+      anyone here shares with your ${what} line${rest ? `; the other ${n(rest)} ${rest === 1 ? 'meets' : 'meet'} it further back` : ''}`;
+  };
+  const bits = [];
+  if (d.yours.mt) bits.push(line(d.yours.mt, 'maternal'));
+  if (d.yours.y) bits.push(line(d.yours.y, 'paternal'));
+  if (!bits.length) {
+    return `<div class="notice" style="margin-bottom:1rem">None of these people sit on either of your two direct lines.
+      That says nothing about whether their ancestry reached you: those two lines are a thin slice of your family tree.</div>`;
+  }
+  return `<div class="notice" style="margin-bottom:1rem"><b>Your own lines run through these people.</b> ${bits.join('. ')}.
+    Sharing a branch means one common ancestor on that single line, who may have lived long before either of you.</div>`;
+}
+
+// The closest sharers are the interesting ones; a deep node is marked but kept quiet.
+const sharedCell = (branch, close, what) => (!branch ? '' :
+  `<span class="${close ? '' : 'faint'}">${esc(what)}, at <span class="mono">${esc(branch)}</span></span>`);
+
+async function viewAncientGroup(label) {
+  const d = await api(`/api/ancient/group?name=${encodeURIComponent(label)}`).catch(() => null);
+  if (!d) { content().innerHTML = `<div class="empty">No archaeological group called <span class="mono">${esc(label)}</span> is in the set.</div>`; return; }
+  const a = d.about || {};
+  const title = [a.place, a.period, a.culture].filter(Boolean).join(' · ') || label;
+  const links = [...(a.links || [])];
+  if (a.search) links.push(['Search Wikipedia', a.search]);
+  const span = d.oldest === d.newest ? `${fmt(d.oldest)} years ago` : `${fmt(d.oldest)}–${fmt(d.newest)} years ago`;   // oldest first, like the dates below it
+  content().innerHTML = `
+    <div class="pagehead"><div><h1>${esc(title)}</h1>
+      <div class="muted"><span class="mono">${esc(d.label)}</span> — how the Allen Ancient DNA Resource names this group.</div></div>
+      <a class="btn" href="#/anclin">Back to your lines</a></div>
+    ${groupYours(d)}
+    ${a.text || a.notes?.length || links.length ? `<div class="panel" style="margin-bottom:1rem">
+      ${a.text ? `<p style="margin-top:0">${esc(a.text)}</p>` : ''}
+      ${a.notes?.length ? `<p class="faint">${esc(a.notes.join('; '))}</p>` : ''}
+      ${links.length ? `<div class="gpop-l">${links.map((l) => `<a href="${esc(l[1])}" target="_blank" rel="noopener noreferrer">${esc(l[0])} ↗</a>`).join('')}</div>` : ''}
+    </div>` : ''}
+    <div class="tiles" style="margin-bottom:1rem">
+      <div class="tile"><div class="k">People sequenced</div><div class="v">${fmt(d.n)}</div>
+        <div class="faint" style="font-size:.8rem">${fmt(d.with_mt)} with a maternal line, ${fmt(d.with_y)} with a paternal one</div></div>
+      <div class="tile"><div class="k">When</div><div class="v" style="font-size:1.15rem">${span}</div>
+        <div class="faint" style="font-size:.8rem">${esc(bcad(d.oldest))} to ${esc(bcad(d.newest))}</div></div>
+      <div class="tile"><div class="k">Where</div><div class="v">${esc(d.by_country[0][0])}</div>
+        <div class="faint" style="font-size:.8rem">${fmt(d.places.length)} site${d.places.length === 1 ? '' : 's'}${d.by_country.length > 1 ? `, ${d.by_country.length} countries` : ''}</div></div>
+    </div>
+    <div class="panel" style="margin-bottom:1rem"><h2>The sites they were found at</h2>
+      <div class="chart" id="gmap"></div>
+      <p class="faint" style="font-size:.8rem;margin-bottom:0">Circle area = people sequenced at that site. These are find spots, which are not always where a person lived their life.</p></div>
+    <div class="twocol" style="margin-bottom:1rem">
+      <div class="panel"><h2>Maternal lines among them</h2>
+        <p class="muted" style="margin-top:0">Broad branches, and then the exact haplogroups published.</p>
+        ${hgRows(d.mt_basal)}
+        <div class="faint" style="font-size:.8rem;margin-top:.6rem">Named in full: ${d.mt_full.map((r) => `<span class="mono">${esc(r[0])}</span>&nbsp;${fmt(r[1])}`).join(' · ') || '—'}</div></div>
+      <div class="panel"><h2>Paternal lines among them</h2>
+        <p class="muted" style="margin-top:0">Only male burials carry one, so these counts are smaller.</p>
+        ${hgRows(d.y_basal)}
+        <div class="faint" style="font-size:.8rem;margin-top:.6rem">Named in full: ${d.y_full.map((r) => `<span class="mono">${esc(r[0])}</span>&nbsp;${fmt(r[1])}`).join(' · ') || '—'}</div></div>
+    </div>
+    <div class="panel" style="margin-bottom:1rem"><h2>The people</h2>
+      <div class="tablewrap"><table><thead><tr><th>Individual</th><th class="n nw">Years ago</th><th class="nw">Date</th><th>Where</th>
+        <th class="nw">Maternal</th><th class="nw">Paternal</th><th class="nw">On your lines</th></tr></thead><tbody>
+        ${d.people.map((p) => `<tr><td class="mono nw">${esc(p.id)}</td><td class="n">${fmt(p.years)}</td><td class="nw faint">${esc(bcad(p.years))}</td>
+          <td class="nw">${esc(p.country)}</td><td class="mono nw">${esc(p.mt || '—')}</td><td class="mono nw">${esc(p.y || '—')}</td>
+          <td class="nw">${[sharedCell(p.shares_mt, p.close_mt, 'maternal'), sharedCell(p.shares_y, p.close_y, 'paternal')].filter(Boolean).join('<br>') || '<span class="faint">—</span>'}</td></tr>`).join('')}
+      </tbody></table></div>
+      <p class="faint" style="font-size:.8rem;margin-bottom:0">Oldest first. Showing ${fmt(d.shown)} of ${fmt(d.n)}.</p></div>
+    ${d.neighbours.length ? `<div class="panel"><h2>Who else was there</h2>
+      <p class="muted" style="margin-top:0">Other groups whose people were found within a couple of degrees of these sites, within a couple of thousand years
+        either side — neighbours in place and time, whether or not they were related.</p>
+      <div class="chips">${d.neighbours.map((g) => `<a class="chip" href="#/ancgroup/${encodeURIComponent(g[0])}">${esc(g[0])} <span class="faint num">${fmt(g[1])}</span></a>`).join('')}</div></div>` : ''}`;
+  const el = $('#gmap');
+  if (el && d.places.length) drawGroupMap(el, await world(), d.places);
+  annotate(content());
 }
 
 // ---- ancient ancestry -------------------------------------------------------------------
@@ -2548,7 +2707,8 @@ async function groupCard(label) {
     ${g.notes.length ? `<p class="faint">${esc(g.notes.join('; '))}</p>` : ''}
     <p class="faint"><span class="mono">${esc(g.label)}</span> is how the Allen Ancient DNA Resource names this
       group: where the people were found, when they lived, and the archaeological culture they are assigned to.</p>
-    <div class="gpop-l">${links.map((l) => `<a href="${esc(l[1])}" target="_blank" rel="noopener noreferrer">${esc(l[0])} ↗</a>`).join('')}</div>`;
+    <div class="gpop-l"><a href="#/ancgroup/${encodeURIComponent(g.label)}">The people in this group →</a>
+      ${links.map((l) => `<a href="${esc(l[1])}" target="_blank" rel="noopener noreferrer">${esc(l[0])} ↗</a>`).join('')}</div>`;
 }
 
 function termCard(term) {
@@ -2847,6 +3007,7 @@ async function route() {
     else if (page === 'relatives') await viewRelatives();
     else if (page === 'ancient') await viewAncient();
     else if (page === 'anclin') await viewAncientRelatives();
+    else if (page === 'ancgroup') await viewAncientGroup(parts.slice(1).join('/'));
     else if (page === 'explore') await (parts[1] ? viewExploreTrait(parts[1]) : viewExplore(params));
     else if (page === 'genes') await viewGenes();
     else if (page === 'lineage') await viewLineage();

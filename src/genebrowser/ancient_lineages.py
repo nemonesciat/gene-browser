@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import re
 from functools import lru_cache
 from importlib import resources
 
@@ -99,6 +100,7 @@ BRACKETS = [(0, 3_000), (3_000, 8_000), (8_000, 20_000), (20_000, 10 ** 9)]
 BRACKET_LABELS = ["under 3,000 years", "3,000-8,000", "8,000-20,000", "over 20,000"]
 PLACE_ROUND = 1          # degrees; finer than this just scatters the same site over the map
 TOP_GROUPS_PER_PLACE = 4
+TOP_GROUP_LIST = 14      # groups listed as ways in to a group page
 
 
 def _bracket(years: float) -> int:
@@ -165,8 +167,10 @@ def find(mt_lineage: list[str] | None, y_lineage: list[str] | None) -> dict | No
             continue
         hits.sort(key=lambda h: (-h["depth"], -h["years"]))
         countries: dict[str, int] = {}
+        groups: dict[str, int] = {}
         for h in hits:
             countries[h["country"]] = countries.get(h["country"], 0) + 1
+            groups[h["group"]] = groups.get(h["group"], 0) + 1
         deepest = hits[0]["depth"]
         close = [h for h in hits if h["depth"] == deepest]
         out[kind] = {
@@ -177,6 +181,8 @@ def find(mt_lineage: list[str] | None, y_lineage: list[str] | None) -> dict | No
             "oldest": max(hits, key=lambda h: h["years"]),
             "matches": hits[:TOP_MATCHES],
             "by_country": sorted(countries.items(), key=lambda kv: -kv[1])[:12],
+            "by_group": sorted(groups.items(), key=lambda kv: -kv[1])[:TOP_GROUP_LIST],
+            "groups_total": len(groups),
             "places": _places(hits, deepest),
         }
     if not out:
@@ -184,3 +190,134 @@ def find(mt_lineage: list[str] | None, y_lineage: list[str] | None) -> dict | No
     out["people_searched"] = len(rows)
     out["age_brackets"] = BRACKET_LABELS
     return out
+
+
+# ---- one archaeological group, close up --------------------------------------------------
+#
+# The matches above name a group — "Hungary_MN_AVK" — and the glossary explains the label.
+# This answers the next question: who were these people as a set? How many of them have been
+# sequenced, over what span of time, which maternal and paternal lines ran through them, and
+# which of them meet your own two lines.
+
+GROUP_PEOPLE = 80        # individuals listed in full on a group page
+NEAR_DEGREES = 2.0       # how close another group has to be found to count as a neighbour
+NEAR_YEARS = 2_000
+TOP_NEIGHBOURS = 8
+TOP_HAPLOGROUPS = 10
+
+_MT_BASAL = re.compile(r"^[A-Z]+")
+_Y_BASAL = re.compile(r"^[A-Z]+[0-9]*")
+
+
+def _basal(name: str, y: bool = False) -> str:
+    """The coarse clade a haplogroup name belongs to.
+
+    The two trees are named differently: mitochondrial clades are letters with the detail in
+    the digits that follow (H1a1 sits inside H), while the ISOGG Y names put the first major
+    split in the first digit (R1 and R2 are not one group).
+    """
+    m = (_Y_BASAL if y else _MT_BASAL).match(name)
+    return m.group(0) if m else name
+
+
+def _counts(values) -> list[list]:
+    tally: dict[str, int] = {}
+    for v in values:
+        tally[v] = tally.get(v, 0) + 1
+    return [[k, n] for k, n in sorted(tally.items(), key=lambda kv: (-kv[1], kv[0]))]
+
+
+def _neighbours(label: str, members: list[list], rows: list[list]) -> list[list]:
+    """Other groups whose people were found nearby, at a comparable time.
+
+    Deliberately geographic rather than typological: the AADR label already carries the
+    culture, and what a reader usually wants to know is who else was there.
+    """
+    spots = {(r[3], r[4]) for r in members}
+    # Ages are years before present, so the youngest member gives the lower bound.
+    youngest = min(r[5] for r in members) - NEAR_YEARS
+    oldest = max(r[5] for r in members) + NEAR_YEARS
+    tally: dict[str, int] = {}
+    for r in rows:
+        if r[1] == label or not (youngest <= r[5] <= oldest):
+            continue
+        if any(abs(r[3] - la) <= NEAR_DEGREES and abs(r[4] - ln) <= NEAR_DEGREES for la, ln in spots):
+            tally[r[1]] = tally.get(r[1], 0) + 1
+    return [[k, n] for k, n in sorted(tally.items(), key=lambda kv: -kv[1])[:TOP_NEIGHBOURS]]
+
+
+def group(label: str, mt_lineage: list[str] | None = None,
+          y_lineage: list[str] | None = None) -> dict | None:
+    """Everything the annotation table knows about one archaeological group."""
+    rows = people()
+    if rows is None:
+        return None
+    members = [r for r in rows if r[1] == label]
+    if not members:
+        return None
+    paths = _mt_paths() if mt_lineage else {}
+    listed, shares = [], {"mt": [], "y": []}
+    for pid, _g, country, lat, lon, years, mt_hg, y_hg in members:
+        person = {"id": pid, "country": country, "lat": lat, "lon": lon, "years": years,
+                  "mt": mt_hg, "y": y_hg}
+        if mt_hg and mt_lineage:
+            m = _match_mt(mt_hg, mt_lineage, paths)
+            if m:
+                person["shares_mt"] = m[0]
+                shares["mt"].append((m[1], m[0], pid))
+        if y_hg and y_lineage:
+            m = _match_y(y_hg, y_lineage)
+            if m:
+                person["shares_y"] = m[0]
+                shares["y"].append((m[1], m[0], pid))
+        listed.append(person)
+    listed.sort(key=lambda p: -p["years"])
+    yours = {}
+    for kind in ("mt", "y"):
+        hit = shares[kind]
+        if not hit:
+            continue
+        # Everyone with a published haplogroup shares *something* with you, often a node tens
+        # of thousands of years old, so the number that matters is the one on the closest
+        # branch — and each person is marked with which of the two they are.
+        best = max(h[0] for h in hit)
+        close = {h[2] for h in hit if h[0] == best}
+        yours[kind] = {"n": len(hit), "closest_branch": next(h[1] for h in hit if h[0] == best),
+                       "closest_n": len(close)}
+        for person in listed:
+            if person["id"] in close:
+                person["close_" + kind] = True
+    years = [r[5] for r in members]
+    out = {
+        "label": label,
+        "n": len(members),
+        "oldest": max(years),
+        "newest": min(years),
+        "with_mt": sum(1 for r in members if r[6]),
+        "with_y": sum(1 for r in members if r[7]),
+        "by_country": _counts(r[2] for r in members),
+        "mt_basal": _counts(_basal(r[6]) for r in members if r[6])[:TOP_HAPLOGROUPS],
+        "y_basal": _counts(_basal(r[7], y=True) for r in members if r[7])[:TOP_HAPLOGROUPS],
+        "mt_full": _counts(r[6] for r in members if r[6])[:TOP_HAPLOGROUPS],
+        "y_full": _counts(r[7] for r in members if r[7])[:TOP_HAPLOGROUPS],
+        "places": [{"lat": la, "lon": lo, "country": c, "n": n} for (la, lo, c), n in
+                   sorted(_tally_places(members).items(), key=lambda kv: -kv[1])],
+        "people": listed[:GROUP_PEOPLE],
+        "shown": min(len(listed), GROUP_PEOPLE),
+        "neighbours": _neighbours(label, members, rows),
+        "yours": yours,
+    }
+    try:
+        from . import glossary
+        out["about"] = glossary.describe_group(label)
+    except Exception:  # noqa: BLE001 - the decoded label is decoration, not the page
+        out["about"] = None
+    return out
+
+
+def _tally_places(members: list[list]) -> dict[tuple, int]:
+    spots: dict[tuple, int] = {}
+    for r in members:
+        key = (r[3], r[4], r[2])
+        spots[key] = spots.get(key, 0) + 1
+    return spots

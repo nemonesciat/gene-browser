@@ -461,3 +461,11 @@ svg .tl { font-size: 10px; fill: var(--text-secondary); }
 /* keep a very long star-allele name from squeezing the gene name to one letter per line */
 .card .top .modetag { max-width: 62%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card .top .t { white-space: nowrap; }
+
+/* a group page: two panels side by side where there is room, and groups as links */
+.twocol { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; }
+.chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+.chips a.chip { text-decoration: none; color: var(--text-secondary); }
+.chips a.chip:hover { border-color: var(--accent); color: var(--text-primary); }
+/* bold mid-sentence, where a <b> would break the line inside a .notice */
+.notice .strong { font-weight: 650; color: var(--text-primary); }

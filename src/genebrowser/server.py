@@ -901,6 +901,13 @@ def make_handler(app: App, port_ref: list[int]):
                     y = (lin.get("y") or {}).get("lineage") if (lin.get("y") or {}).get("status") == "ok" else None
                     s._anclin = ancient_lineages.find(mt, y) or {}
                 return self._json(s._anclin or None)
+            if path == "/api/ancient/group":
+                from . import ancient_lineages
+                lin = s.lineage()
+                mt = (lin.get("mt") or {}).get("lineage") if (lin.get("mt") or {}).get("status") == "ok" else None
+                y = (lin.get("y") or {}).get("lineage") if (lin.get("y") or {}).get("status") == "ok" else None
+                g = ancient_lineages.group(q.get("name", ""), mt, y)
+                return self._json(g) if g else self._error(404, "No such group")
             if path == "/api/ancient":
                 from . import ancient
                 if getattr(s, "_ancient", None) is None:

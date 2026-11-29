@@ -104,7 +104,9 @@ labels about how strong that science is.
   with the branch you share, where they lived and when. Searches 14,710 published haplogroups,
   and maps where they were found — one circle per site, coloured by age, filterable by period
   and down to the closest branch you share, which is where a worldwide scatter collapses into
-  one region.
+  one region. Every archaeological group named is a page of its own: who has been sequenced,
+  over what span of years, a close-up map of the sites, the maternal and paternal lines that
+  ran through them, which of them your own two lines meet, and the groups found next door.
 - **Ancient ancestry**: how much of your DNA traces to each of the three ancient peoples who
   formed Europe — Mesolithic hunter-gatherers, Anatolian early farmers and Bronze Age steppe
   herders — plus two ancient outgroups. Checked against present-day groups whose published

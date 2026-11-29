@@ -112,3 +112,94 @@ def test_age_brackets_cover_every_age():
     assert al._bracket(0) == 0 and al._bracket(2_999) == 0
     assert al._bracket(3_000) == 1 and al._bracket(19_999) == 2
     assert al._bracket(45_000) == len(al.BRACKETS) - 1
+
+
+GROUP_ROWS = [
+    ["g1", "Hungary_MN_AVK", "Hungary", 47.2, 19.1, 7000, "H1b", "I2a1b"],
+    ["g2", "Hungary_MN_AVK", "Hungary", 47.2, 19.1, 6800, "U5b", "R1a1a1b1a1a"],
+    ["g3", "Hungary_MN_AVK", "Hungary", 47.9, 20.4, 6900, "", "R1a1"],
+    ["g4", "Hungary_LN_Tisza", "Hungary", 47.3, 19.0, 6500, "H1", "I2a1b"],
+    ["g5", "Spain_EN", "Spain", 40.0, -3.0, 7100, "H1", "I2a1b"],
+    ["g6", "Hungary_EBA", "Hungary", 47.2, 19.1, 100_000, "H1", ""],
+]
+
+
+def _group(monkeypatch, label, mt=MINE_MT, y=MINE_Y):
+    monkeypatch.setattr(al, "people", lambda: GROUP_ROWS)
+    monkeypatch.setattr(al, "_mt_paths", lambda: PATHS)
+    return al.group(label, mt, y)
+
+
+def test_group_counts_its_people_and_its_span(monkeypatch):
+    g = _group(monkeypatch, "Hungary_MN_AVK")
+    assert g["n"] == 3 and g["with_mt"] == 2 and g["with_y"] == 3
+    assert g["oldest"] == 7000 and g["newest"] == 6800
+    assert g["by_country"] == [["Hungary", 3]]
+    assert g["shown"] == 3 and [p["id"] for p in g["people"]] == ["g1", "g3", "g2"]
+
+
+def test_group_places_are_the_find_spots_not_rounded(monkeypatch):
+    """One degree of rounding is right for a world map and wrong for a single site."""
+    g = _group(monkeypatch, "Hungary_MN_AVK")
+    assert [(p["lat"], p["lon"], p["n"]) for p in g["places"]] == [(47.2, 19.1, 2), (47.9, 20.4, 1)]
+
+
+def test_group_haplogroups_are_counted_coarse_and_exact(monkeypatch):
+    g = _group(monkeypatch, "Hungary_MN_AVK")
+    assert g["mt_basal"] == [["H", 1], ["U", 1]]
+    assert g["y_basal"] == [["R1", 2], ["I2", 1]]
+    assert dict(g["y_full"])["R1a1"] == 1
+
+
+def test_basal_clades_follow_each_tree_naming():
+    """Maternal detail is in the digits; the ISOGG Y names split at the first digit."""
+    assert al._basal("H1a1") == "H" and al._basal("U5b1a") == "U"
+    assert al._basal("R1a1a1b", y=True) == "R1" and al._basal("I2a2", y=True) == "I2"
+    assert al._basal("HV") == "HV"
+
+
+def test_group_marks_who_sits_on_your_lines(monkeypatch):
+    g = _group(monkeypatch, "Hungary_MN_AVK")
+    assert g["yours"]["mt"] == {"n": 2, "closest_branch": "H", "closest_n": 1}
+    assert g["yours"]["y"] == {"n": 2, "closest_branch": "R1a1a1b1a1", "closest_n": 1}
+    people = {p["id"]: p for p in g["people"]}
+    assert people["g1"]["shares_mt"] == "H" and "shares_y" not in people["g1"]
+    assert people["g2"]["shares_y"] == "R1a1a1b1a1"
+
+
+def test_group_without_your_lineages_says_nothing_about_you(monkeypatch):
+    g = _group(monkeypatch, "Hungary_MN_AVK", mt=None, y=None)
+    assert g["yours"] == {}
+    assert all("shares_mt" not in p and "shares_y" not in p for p in g["people"])
+
+
+def test_neighbours_are_near_in_place_and_time(monkeypatch):
+    g = _group(monkeypatch, "Hungary_MN_AVK")
+    names = dict(g["neighbours"])
+    assert names == {"Hungary_LN_Tisza": 1}      # Spain is too far, the EBA row too old
+
+
+def test_unknown_group(monkeypatch):
+    assert _group(monkeypatch, "Atlantis_MN") is None
+
+
+def test_group_needs_the_data_file(monkeypatch):
+    monkeypatch.setattr(al, "people", lambda: None)
+    assert al.group("Hungary_MN_AVK", MINE_MT, MINE_Y) is None
+
+
+def test_find_lists_the_groups_matches_come_from(monkeypatch):
+    monkeypatch.setattr(al, "people", lambda: GROUP_ROWS)
+    monkeypatch.setattr(al, "_mt_paths", lambda: PATHS)
+    mt = al.find(MINE_MT, None)["mt"]
+    assert mt["groups_total"] == 4
+    assert mt["by_group"][0] == ("Hungary_MN_AVK", 2)
+
+
+def test_only_the_closest_sharers_are_marked_as_close(monkeypatch):
+    """Everyone with a haplogroup shares something; the page needs to know who is near."""
+    g = _group(monkeypatch, "Hungary_MN_AVK")
+    people = {p["id"]: p for p in g["people"]}
+    assert people["g1"]["shares_mt"] == "H" and people["g1"]["close_mt"] is True
+    assert people["g2"]["shares_mt"] == "R" and "close_mt" not in people["g2"]
+    assert people["g2"]["close_y"] is True and "close_y" not in people["g3"]
